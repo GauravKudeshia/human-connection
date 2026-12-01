@@ -1,5 +1,6 @@
 import Link from "next/link";
 import "../beta/beta.css";
+import { WalletHostEconomics } from "../beta/beta-wallet-admin";
 
 export const metadata = {
   title: "Become a host · Human Connection",
@@ -25,6 +26,10 @@ export default function BecomeAHostPage() {
           <p>Hosts must be adults in the United States. Identity, training and experience checks apply before booking eligibility.</p>
           <p>The marketplace is in a staging preview. Host applications here are for testing.</p>
           <Link className="beta-primary" href="/host/login">Open the host application</Link>
+        </section>
+        <section className="beta-card" aria-labelledby="host-pricing-overview">
+          <h2 id="host-pricing-overview">Proposed host pricing</h2>
+          <WalletHostEconomics />
         </section>
       </main>
     </div>

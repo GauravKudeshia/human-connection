@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createBrowserAuth } from "./browser-auth.mjs";
 import { createMarketplace } from "./store.mjs";
+import { walletSimulationEnabled } from "./pricing.mjs";
 import { MarketplaceError } from "./errors.mjs";
 
 export function marketplaceConfig() {
@@ -32,7 +33,7 @@ export function marketplaceStorage() {
 export async function marketplaceContext(request: Request) {
   const { config, db } = marketplaceStorage();
   const identity = await createBrowserAuth(db, config).identity(request);
-  const service = createMarketplace(db);
+  const service = createMarketplace(db, { walletSimulation: walletSimulationEnabled(config) });
   const actor = await service.provisionIdentity(identity);
   return { config, db, service, actor };
 }

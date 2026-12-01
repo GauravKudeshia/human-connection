@@ -8,8 +8,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { activities } from "../../lib/activities.mjs";
-import { styleName, money } from "../../lib/catalog.mjs";
-import { priceFor } from "../../lib/demo-policy.mjs";
+import { styleName } from "../../lib/catalog.mjs";
 import { momentPhoto } from "../../lib/presentation.mjs";
 import ExperienceBoard from "./experience-board";
 import { expName } from "./shared";
@@ -82,8 +81,7 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
             a human host.
           </p>
           <p className="welcome-pricing">
-            Try 15 minutes for {money(priceFor(15))} or 30 minutes for{" "}
-            {money(priceFor(30))} in the demo. No card or real charge.
+            Explore a simulated conversation. No card or real charge.
           </p>
         </div>
         <ExperienceBoard onChoose={onChoose} />

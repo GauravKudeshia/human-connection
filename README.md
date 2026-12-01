@@ -6,6 +6,8 @@ Human Connection offers three short hosted experiences: **Make Me Laugh**, **Hea
 
 Read the [Master Prompt compliance record](docs/MASTER-PROMPT-COMPLIANCE.md) for current capability status and the [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) for the limits of verification. Older V1.3 and November 14 records are historical snapshots.
 
+The [V3 pricing and wallet review](docs/WALLET-V3.md) describes the isolated simulator, including configuration, immutable pricing, refund policy, verified review milestones, and known limits. [Provider approval gates](docs/WALLET-PROVIDER-GATES.md) cover the separate real-money decision.
+
 ## Run and test locally
 
 Use Node **22.14+** and npm. Install with `npm ci`. Run:

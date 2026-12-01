@@ -10,6 +10,7 @@
   "vars": {
     "HC_MARKETPLACE_ENABLED": "false",
     "MARKETPLACE_MODE": "staging",
+    "MARKETPLACE_WALLET_SIMULATION": "false",
     "MARKETPLACE_GUEST_INVITATIONS_ENABLED": "false"
   },
   "triggers": { "crons": ["* * * * *"] }

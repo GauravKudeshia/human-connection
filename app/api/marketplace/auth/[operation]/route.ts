@@ -7,6 +7,7 @@ import {
   browserAuthConfigured,
 } from "../../../../../lib/marketplace/browser-auth.mjs";
 import { guestInvitationsEnabled } from "../../../../../lib/marketplace/guest-invitations.mjs";
+import { walletSimulationEnabled } from "../../../../../lib/marketplace/pricing.mjs";
 
 async function handle(request: Request) {
   const operation = new URL(request.url).pathname.split("/").at(-1);
@@ -36,6 +37,7 @@ async function handle(request: Request) {
         authenticated: !!user,
         user,
         publicConfig: {
+          walletSimulation: config.HC_MARKETPLACE_ENABLED === "true" && walletSimulationEnabled(config),
           guestInvitationsEnabled: guestInvitationsEnabled(config),
           stripePublishableKey:
             typeof config.STRIPE_SANDBOX_PUBLISHABLE_KEY === "string" &&
