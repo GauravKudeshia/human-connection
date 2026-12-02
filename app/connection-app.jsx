@@ -18,8 +18,9 @@ import {
   bookableExperiences,
   bookableStylesFor,
   hosts,
+  stylesFor,
 } from "../lib/catalog.mjs";
-import { recommendMoment, recommendStyle } from "../lib/style-recommendation.mjs";
+import { recommendStyle } from "../lib/style-recommendation.mjs";
 import { browserDemo } from "../lib/presentation.mjs";
 import { isTerminal, hasPendingReviews } from "../lib/demo-policy.mjs";
 import { hostAvailable, rankMatches } from "../lib/matching.mjs";
@@ -211,6 +212,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
       style: booking.style,
       status: booking.status,
       rating: booking.rating,
+      comfortRating: booking.comfortRating,
       worthIt:
         booking.valueFeedback?.answer === "yes"
           ? true
@@ -220,21 +222,13 @@ export default function ConnectionApp({ request = fetch } = {}) {
     }));
 
   const chooseExperience = (experience, style = null) => {
-    if (experience === "surprise") {
-      const pick = recommendMoment(historyForSuggestion());
-      setSuggestion(pick);
-      if (pick.experience)
-        setPreferences({ ...preferences, experience: pick.experience, style: pick.style });
-      setStep(pick.experience ? 1 : 0);
-    } else {
-      if (!bookableExperiences.some((item) => item.id === experience)) return;
-      const selected = bookableStylesFor(experience).some((item) => item.id === style)
-        ? style
-        : null;
-      setSuggestion(null);
-      setPreferences({ ...preferences, experience, style: selected });
-      setStep(selected ? 2 : 1);
-    }
+    if (!bookableExperiences.some((item) => item.id === experience)) return;
+    const selected = bookableStylesFor(experience).some((item) => item.id === style)
+      ? style
+      : null;
+    setSuggestion(null);
+    setPreferences({ ...preferences, experience, style: selected });
+    setStep(selected ? 2 : 1);
     setMatchError("");
     navigate("moment");
   };
@@ -245,6 +239,28 @@ export default function ConnectionApp({ request = fetch } = {}) {
     if (pick.style) setPreferences({ ...preferences, style: pick.style });
     setMatchError("");
   }
+  const repeatExperience = (booking) => {
+    if (!bookableExperiences.some(({ id }) => id === booking.experience)) {
+      onStart();
+      return;
+    }
+    const style = stylesFor(booking.experience).some(
+      (item) => item.id === booking.style,
+    )
+      ? booking.style
+      : null;
+    setPreferences({
+      experience: booking.experience,
+      style,
+      duration: booking.duration,
+      format: booking.format,
+      language: booking.language || "English",
+    });
+    setSuggestion(null);
+    setMatchError("");
+    setStep(style ? 2 : 1);
+    navigate("moment");
+  };
   const browse = (withPreferences = false) => {
     setFilters(
       withPreferences
@@ -298,16 +314,12 @@ export default function ConnectionApp({ request = fetch } = {}) {
         <button
           className="brand"
           onClick={() => navigate("discover")}
-          aria-label="Human Connection home"
+          aria-label="Stay a Sec home"
         >
           <span className="brand-mark">
             <Mark />
           </span>
-          <span>
-            human
-            <br />
-            connection<span className="brand-dot">.</span>
-          </span>
+          <span>stay a sec<span className="brand-dot">.</span></span>
         </button>
         <nav className="desktop-nav" aria-label="Main navigation">
           <button
@@ -538,6 +550,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
             )}
             {view === "history" && (
               <SessionHistory
+                onRepeat={repeatExperience}
                 s={s}
                 onStart={onStart}
                 openFlow={openFlow}
@@ -547,6 +560,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
             {view === "session" &&
               (active ? (
                 <SessionFlow
+                  onRepeat={repeatExperience}
                   key={active.id}
                   b={active}
                   s={s}
@@ -625,10 +639,22 @@ export default function ConnectionApp({ request = fetch } = {}) {
           </>
         )}
         <footer className="page-footer">
-          <span>Human connection, on your terms.</span>
+          <span>A little human time, on your terms.</span>
           <span>
-            Adults 18+ · Platonic entertainment · No routine recording
+            Platonic entertainment · You can leave a conversation at any time
           </span>
+          <span>
+            A product of InsightBridge Ventures LLC ·{" "}
+            <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
+            <a href="tel:+12342829936">234-282-9936</a>
+          </span>
+          <nav className="footer-policies" aria-label="Policy previews">
+            <a href="./pricing.html">Pricing preview</a>
+            <a href="./policies/terms.html">Terms draft</a>
+            <a href="./policies/privacy.html">Privacy draft</a>
+            <a href="./policies/refunds.html">Refund draft</a>
+            <a href="./policies/">All policy drafts</a>
+          </nav>
           <button onClick={() => setModal({ type: "help" })}>
             Help & safety <ArrowUpRight size={15} />
           </button>

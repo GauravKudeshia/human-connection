@@ -6,7 +6,13 @@ import { isTerminal } from "../../lib/demo-policy.mjs";
 import { hostPhoto } from "../../lib/presentation.mjs";
 import { receiptFor } from "../../lib/receipts.mjs";
 import { PageHeading, Empty, expName, date, human } from "./shared";
-export default function SessionHistory({ s, onStart, openFlow, setModal }) {
+export default function SessionHistory({
+  s,
+  onStart,
+  openFlow,
+  setModal,
+  onRepeat,
+}) {
   return (
     <>
       <PageHeading
@@ -86,6 +92,11 @@ export default function SessionHistory({ s, onStart, openFlow, setModal }) {
                           {canRepeat
                             ? `Rebook ${h.name}`
                             : `Choose a new moment with ${h.name}`}
+                        </button>
+                      )}
+                      {canRepeat && (
+                        <button className="text-btn" onClick={() => onRepeat(b)}>
+                          Repeat experience
                         </button>
                       )}
                     </>

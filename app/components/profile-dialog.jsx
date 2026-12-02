@@ -24,6 +24,9 @@ export default function ProfileDialog({
   const offers = bookableExperiences.filter(({ id }) =>
     h.experiences.includes(id),
   );
+  const expertise = offers
+    .flatMap(({ id }) => bookableStylesFor(id))
+    .filter(({ id }) => h.styles.includes(id));
   const [choice, setChoice] = useState(() => {
     const experience = offers.some(({ id }) => id === preferences?.experience)
       ? preferences.experience
@@ -45,7 +48,6 @@ export default function ProfileDialog({
   });
   const [consent, setConsent] = useState({
     adult: false,
-    us: false,
     terms: false,
   });
   const reviews = (s?.bookings || []).filter(
@@ -100,6 +102,20 @@ export default function ProfileDialog({
             <span key={x}>{x}</span>
           ))}
         </div>
+        {expertise.length > 0 && (
+          <div className="profile-expertise">
+            <h4>Conversation styles to explore</h4>
+            <div className="tags">
+              {expertise.map(({ id, name }) => (
+                <span key={id}>{name}</span>
+              ))}
+            </div>
+            <p className="demo-caption">
+              Sample profile preferences. Experience approval and auditions apply
+              to future real hosts.
+            </p>
+          </div>
+        )}
         <div className="written-intro">
           <span>
             <VideoOff size={17} />
@@ -132,9 +148,11 @@ export default function ProfileDialog({
           <details className="demo-reviews">
             <summary>Reviews from this demo workspace</summary>
             {reviews.map((b) => (
-              <p key={b.id}>
-                {b.rating}/5{b.review ? ` — ${b.review}` : ""}
-              </p>
+              <div key={b.id}>
+                <p>Conversation Quality · {b.rating} / 5</p>
+                {b.comfortRating && <p>Comfort &amp; Respect · {b.comfortRating} / 5</p>}
+                {b.review && <p>{b.review}</p>}
+              </div>
             ))}
             <small>
               These are simulation entries, not verified customer reviews.

@@ -8,13 +8,12 @@ import {
   RotateCw,
 } from "lucide-react";
 import { activities } from "../../lib/activities.mjs";
-import { styleName, money } from "../../lib/catalog.mjs";
-import { priceFor } from "../../lib/demo-policy.mjs";
+import { styleName } from "../../lib/catalog.mjs";
 import { momentPhoto } from "../../lib/presentation.mjs";
 import ExperienceBoard from "./experience-board";
-import { expName } from "./shared";
+import { expName, Mark } from "./shared";
 
-const samples = ["hear-day", "distract-trivia", "distract-games"].map((id) =>
+const samples = ["laugh-banter", "hear-day", "distract-trivia"].map((id) =>
   activities.find((activity) => activity.id === id),
 );
 
@@ -73,17 +72,16 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
     <>
       <section className="moment-hero" aria-labelledby="welcome-heading">
         <div className="welcome-copy">
-          <p className="welcome-kicker">One-to-one conversations</p>
+          <p className="welcome-kicker"><span className="hero-smile"><Mark /></span>One-to-one conversations</p>
           <h1 id="welcome-heading">
             In the mood for <em>good company?</em>
           </h1>
           <p className="welcome-intro">
-            Talk through your day, take a playful break, or let us suggest a
-            moment for you.
+            Share a laugh, talk through your day, or take a playful break with
+            a human host.
           </p>
           <p className="welcome-pricing">
-            Try 15 minutes for {money(priceFor(15))} or 30 minutes for{" "}
-            {money(priceFor(30))} in the demo. No card or real charge.
+            Explore a simulated conversation. No card or real charge.
           </p>
         </div>
         <ExperienceBoard onChoose={onChoose} />
@@ -93,12 +91,29 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
           </button>
         </div>
       </section>
+      <section className="moment-how" aria-labelledby="moment-how-title">
+        <h2 id="moment-how-title">How a conversation works</h2>
+        <dl>
+          <div>
+            <dt>Choose your moment</dt>
+            <dd>Pick an experience, then set your time, language and format.</dd>
+          </div>
+          <div>
+            <dt>Review the booking</dt>
+            <dd>See the host and the total before you try demo checkout.</dd>
+          </div>
+          <div>
+            <dt>Explore the session</dt>
+            <dd>Try the audio or video controls and optional conversation starters.</dd>
+          </div>
+        </dl>
+      </section>
       <ConversationStarter onChoose={onChoose} />
       <section className="promise-strip">
         <div>
           <Heart size={23} aria-hidden="true" />
           <span>
-            <strong>Friendly company for adults 18+</strong>
+            <strong>Good company, your way</strong>
             <small>
               Platonic entertainment. Therapy, dating and crisis care are
               outside the service.

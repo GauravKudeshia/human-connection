@@ -1,7 +1,7 @@
 "use client";
 import React, { useRef, useEffect } from "react";
 import { ArrowLeft, ArrowRight, Check, Sparkles } from "lucide-react";
-import { bookableStylesFor, styleName, money } from "../../lib/catalog.mjs";
+import { bookableStylesFor, stylesFor, styleName, money } from "../../lib/catalog.mjs";
 import { priceFor } from "../../lib/demo-policy.mjs";
 import { styleRecommendationMessages } from "../../lib/style-recommendation.mjs";
 import ExperienceBoard from "./experience-board";
@@ -26,7 +26,9 @@ export default function MomentFinder({
 }) {
   const heading = useRef(null);
   const styles = bookableStylesFor(preferences.experience);
-  const style = styles.find((item) => item.id === preferences.style);
+  const style = stylesFor(preferences.experience).find(
+    (item) => item.id === preferences.style,
+  );
   const currentSuggestion =
     suggestion?.experience === preferences.experience ? suggestion : null;
   const surpriseSelected = Boolean(
@@ -69,24 +71,17 @@ export default function MomentFinder({
           {
             [
               "Start with an experience. You can change your mind.",
-              "Pick a conversation style or let us suggest one.",
+              "Pick a style, ask for a suggestion, or continue without one.",
               "Set your preferences. We’ll find a fictional host who fits.",
             ][step]
           }
         </p>
       </div>
       {step === 0 && (
-        <>
-          <ExperienceBoard
-            selected={preferences.experience}
-            onChoose={onChooseExperience}
-          />
-          {suggestion?.reason === "no-fit" && !suggestion.experience && (
-            <p className="style-suggestion" role="status">
-              Choose Hear Me Out or Distract Me to continue.
-            </p>
-          )}
-        </>
+        <ExperienceBoard
+          selected={preferences.experience}
+          onChoose={onChooseExperience}
+        />
       )}
       {step === 1 && (
         <>
@@ -142,11 +137,13 @@ export default function MomentFinder({
                 {styleRecommendationMessages[currentSuggestion.reason]}
               </p>
             )}
+            {style && !surpriseSelected && !styles.some(({ id }) => id === style.id) && (
+              <p className="style-suggestion">Current style: {style.name}</p>
+            )}
           </div>
           <div className="journey-actions">
             <button
               className="primary"
-              disabled={!style}
               onClick={() => setStep(2)}
             >
               Choose my time <ArrowRight size={17} />

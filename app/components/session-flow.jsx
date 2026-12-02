@@ -18,14 +18,37 @@ import {
   RefreshCw,
   Flag,
 } from "lucide-react";
-import { hosts, money, styleName } from "../../lib/catalog.mjs";
+import { bookableExperiences, hosts, money, styleName } from "../../lib/catalog.mjs";
 import { isTerminal } from "../../lib/demo-policy.mjs";
 import { hostPhoto } from "../../lib/presentation.mjs";
 import { expName, human, fmtTime } from "./shared";
 import ActivityPanel from "./activity-panel";
+import InviteFriend from "./invite-friend";
 
+function DemoRating({ label, question, rating, onChange }) {
+  return (
+    <div>
+      <h3>{label}</h3>
+      <p>{question}</p>
+      <div className="stars" role="group" aria-label={label}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-label={`${n} ${n === 1 ? "star" : "stars"} for ${label}`}
+            aria-pressed={rating === n}
+            onClick={() => onChange(n)}
+          >
+            <Star aria-hidden="true" fill={n <= rating ? "currentColor" : "none"} size={28} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 function ReviewAndTip({ b, now, busy, act, navigate }) {
   const [rating, setRating] = useState(b.rating || 0),
+    [comfortRating, setComfortRating] = useState(b.comfortRating || 0),
     [review, setReview] = useState(b.review || ""),
     [tip, setTip] = useState(null),
     [custom, setCustom] = useState("");
@@ -35,26 +58,27 @@ function ReviewAndTip({ b, now, busy, act, navigate }) {
   const expired = now - b.endedAt >= 86400000;
   return (
     <>
+      <ValueAndQualityFeedback b={b} busy={busy} act={act} />
       <section className="review-panel">
         <h2>{b.rating ? "Your demo host review" : "Try a host review"}</h2>
         <p>
           This completed simulation can receive a demo rating. It is not a
           verified review of a real host.
         </p>
-        <div className="stars" role="group" aria-label="Demo host rating">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              aria-label={`Rate ${n} star${n > 1 ? "s" : ""}`}
-              aria-pressed={rating === n}
-              onClick={() => setRating(n)}
-            >
-              <Star fill={n <= rating ? "currentColor" : "none"} size={28} />
-            </button>
-          ))}
-        </div>
+        <DemoRating
+          label="Conversation Quality"
+          question="How would you rate the quality of your conversation?"
+          rating={rating}
+          onChange={setRating}
+        />
+        <DemoRating
+          label="Comfort & Respect"
+          question="How comfortable and respected did you feel?"
+          rating={comfortRating}
+          onChange={setComfortRating}
+        />
         <label className="field-label">
-          Optional demo review
+          Would you like to share anything about your experience? (optional)
           <textarea
             placeholder="Use fictional feedback only."
             maxLength={1000}
@@ -64,11 +88,11 @@ function ReviewAndTip({ b, now, busy, act, navigate }) {
         </label>
         <button
           className="secondary"
-          disabled={!rating || busy}
+          disabled={!rating || !comfortRating || busy}
           onClick={() =>
             act(
               "rate",
-              { bookingId: b.id, rating, review },
+              { bookingId: b.id, rating, comfortRating, review },
               "Your demo review is saved.",
             )
           }
@@ -171,6 +195,116 @@ function ReviewAndTip({ b, now, busy, act, navigate }) {
     </>
   );
 }
+function ValueAndQualityFeedback({ b, busy, act }) {
+  const [answer, setAnswer] = useState(b.valueFeedback?.answer || "");
+  const [details, setDetails] = useState(b.valueFeedback?.details || "");
+  const [quality, setQuality] = useState(b.qualityFeedback?.text || "");
+  return (
+    <>
+      <section className="review-panel" aria-labelledby="value-question">
+        <h2 id="value-question">Was this experience worth what you paid?</h2>
+        <p>
+          Try the value question with fictional feedback about the proposed
+          experience and price. Your answer stays in this demo workspace.
+        </p>
+        <div
+          className="segmented"
+          role="group"
+          aria-label="Value of this demo experience"
+        >
+          {["yes", "no"].map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={answer === value}
+              className={answer === value ? "active" : ""}
+              onClick={() => setAnswer(value)}
+            >
+              {value === "yes" ? "Yes" : "No"}
+            </button>
+          ))}
+        </div>
+        <label className="field-label">
+          Optional value feedback
+          <textarea
+            maxLength={1000}
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+            placeholder="Use fictional details only."
+          />
+        </label>
+        <div className="button-row">
+          <button
+            className="secondary"
+            disabled={busy || !["yes", "no"].includes(answer)}
+            onClick={() =>
+              act(
+                "worth-it",
+                { bookingId: b.id, answer, details },
+                "Your demo value feedback is saved.",
+              )
+            }
+          >
+            Save value feedback
+          </button>
+          <button
+            className="text-btn"
+            disabled={busy}
+            onClick={async () => {
+              const result = await act(
+                "worth-it",
+                { bookingId: b.id, answer: "skipped" },
+                "Value question skipped.",
+              );
+              if (result) {
+                setAnswer("skipped");
+                setDetails("");
+              }
+            }}
+          >
+            Skip this question
+          </button>
+        </div>
+        {b.valueFeedback && (
+          <p className="microcopy" role="status">
+            {b.valueFeedback.answer === "skipped"
+              ? "You skipped the value question."
+              : "Value feedback saved."}
+          </p>
+        )}
+      </section>
+      <section className="review-panel">
+        <h2>A note about the experience</h2>
+        <p>
+          Private quality feedback is saved separately from your public demo
+          rating, value answer and safety reports.
+        </p>
+        <label className="field-label">
+          Private demo quality feedback
+          <textarea
+            maxLength={1000}
+            value={quality}
+            onChange={(event) => setQuality(event.target.value)}
+            placeholder="Use fictional details for the quality review."
+          />
+        </label>
+        <button
+          className="secondary"
+          disabled={busy || !quality.trim()}
+          onClick={() =>
+            act(
+              "quality-feedback",
+              { bookingId: b.id, text: quality },
+              "Your private demo quality feedback is saved.",
+            )
+          }
+        >
+          Save private feedback
+        </button>
+      </section>
+    </>
+  );
+}
 function FailureFeedback({ b, s, busy, act }) {
   const existing = s.feedback?.find((f) => f.bookingId === b.id);
   const [text, setText] = useState(existing?.text || "");
@@ -214,6 +348,7 @@ export default function SessionFlow({
   act,
   setModal,
   navigate,
+  onRepeat,
 }) {
   const h = hosts.find((h) => h.id === b.hostId),
     complete = b.status === "COMPLETED";
@@ -327,6 +462,7 @@ export default function SessionFlow({
             <p className="microcopy">
               Mute is a UI demonstration; no microphone is active.
             </p>
+            <InviteFriend booking={b} now={now} busy={busy} act={act} />
             <div className="demo-call-end">
               <p>Ready to explore what comes after?</p>
               <button
@@ -372,6 +508,12 @@ export default function SessionFlow({
           <FailureFeedback b={b} s={s} busy={busy} act={act} />
         )}
         <div className="post-actions">
+          <button className="secondary" onClick={() => onRepeat(b)}>
+            {bookableExperiences.some(({ id }) => id === b.experience)
+              ? "Repeat this experience"
+              : "Choose a new moment"}{" "}
+            <ArrowRight size={17} />
+          </button>
           <button
             className="secondary"
             onClick={() => setModal({ type: "receipt", booking: b })}
