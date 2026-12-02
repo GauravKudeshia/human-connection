@@ -853,14 +853,16 @@ function HostApplication({ run, busy, application, draft, hasDraft, walletSimula
       </h3>
       {step === 0 && (
         <>
-          <p>Use your existing account. Hosts must be 18 or older. U.S. eligibility and identity are reviewed before approval.</p>
+          <p>Use your existing account. Host eligibility, location and identity requirements are reviewed before approval and listed in the{" "}
+            <a href="https://gauravkudeshia.github.io/human-connection/policies/hosts.html" target="_blank" rel="noreferrer">draft Host Participation Terms</a>.
+          </p>
           <label className="beta-checkbox">
             <input
               type="checkbox"
               checked={ageConfirmed}
               onChange={(event) => setAgeConfirmed(event.target.checked)}
             />
-            <span>I am 18 or older.</span>
+            <span>I meet the eligibility requirements in the draft Host Participation Terms.</span>
           </label>
         </>
       )}

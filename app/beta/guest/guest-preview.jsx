@@ -268,14 +268,16 @@ export default function GuestPreview({ fetcher = fetch }) {
         {state && <p role="status">{statusCopy[state.status]}</p>}
         {!state && !reportScope && (
           <>
-            <p>Adults 18+ in the United States. Keep the conversation platonic, respectful, and free of recording.</p>
+            <p>Keep the conversation platonic, respectful, and free of recording. Participation requirements are listed in the{" "}
+              <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">draft Terms of Service</a>.
+            </p>
             <label className="beta-checkbox">
               <input
                 type="checkbox"
                 checked={accepted}
                 onChange={(event) => setAccepted(event.target.checked)}
               />
-              <span>I meet the age and location requirements and accept these demo terms.</span>
+              <span>I meet the eligibility requirements in the draft Terms of Service and accept these demo boundaries.</span>
             </label>
             <button type="button" className="beta-primary" disabled={busy || !accepted} onClick={() => submit("wait")}>
               Enter waiting room
@@ -306,7 +308,7 @@ export default function GuestPreview({ fetcher = fetch }) {
             Leave guest preview
           </button>
         ) : (
-          <Link href="/">Explore Human Connection</Link>
+          <Link href="/">Explore Stay a Sec</Link>
         )}
       </section>
     </main>

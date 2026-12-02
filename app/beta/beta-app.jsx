@@ -240,9 +240,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       </a>
       <header className="beta-header">
         <Link className="beta-brand" href="/beta">
-          human
-          <br />
-          connection<span>.</span>
+          stay a sec<span>.</span>
         </Link>
         {signedIn && (
           <nav aria-label="Your workspace">
@@ -386,8 +384,11 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
                   </button>
                   <p className="beta-small">
-                    Your sign-in provider also handles account recovery. Adults
-                    18+, U.S. only.
+                    Your sign-in provider also handles account recovery.
+                    Participation requirements are listed in the{" "}
+                    <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                      draft Terms of Service
+                    </a>.
                   </p>
                 </>
               ) : (
@@ -532,9 +533,18 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         )}
       </main>
       <footer className="beta-footer">
-        <span>Adults 18+ · U.S. · Platonic, non-clinical experiences</span>
+        <span>Platonic, non-clinical conversations · Participation requirements are in the Terms</span>
+        <span>
+          A product of InsightBridge Ventures LLC ·{" "}
+          <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
+          <a href="tel:+12342829936">234-282-9936</a>
+        </span>
         <Link href="/">Interactive demo</Link>
+        <a href="https://gauravkudeshia.github.io/human-connection/pricing.html">Pricing preview</a>
         {workspace === "customer" && <Link href="/become-a-host">Become a host</Link>}
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html">Terms draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/privacy.html">Privacy draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/refunds.html">Refund draft</a>
         <span>
           Private calls use participant access. Recording is off by default.
         </span>
@@ -957,8 +967,11 @@ function CustomerChoice({
                   onChange={(event) => setConsent(event.target.checked)}
                 />
                 <span>
-                  I am 18 or older, currently in the United States, and accept
-                  the adults-only, platonic, non-clinical beta boundaries.
+                  I meet the eligibility requirements in the{" "}
+                  <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                    draft Terms of Service
+                  </a>{" "}
+                  and accept the platonic, non-clinical beta boundaries.
                 </span>
               </label>
               <button

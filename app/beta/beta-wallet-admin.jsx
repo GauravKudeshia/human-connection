@@ -8,7 +8,7 @@ import { compareFundingPatterns, ILLUSTRATIVE_WALLET_FEE_POLICY } from "../../li
 export function WalletHostEconomics() {
   return (
     <>
-      <p>The simulated Starter rate is $0.29 per paid connected minute. The host receives 80% of conversation charges and 100% of optional tips. Human Connection receives 20% of conversation charges before expenses.</p>
+      <p>The simulated Starter rate is $0.29 per paid connected minute. The host receives 80% of conversation charges and 100% of optional tips. Stay a Sec receives 20% of conversation charges before expenses.</p>
       <p>Hosts can apply for the $0.40 Established rate after 400 eligible reviews. Elite applicants need 1,000 eligible reviews and an overall rating of at least 4.8 out of 5. Approved Elite hosts can set their rate.</p>
       <p className="beta-small">Pricing changes need approval at each milestone. Earnings depend on delivered time, demand and refunds. The simulator issues no payouts.</p>
     </>

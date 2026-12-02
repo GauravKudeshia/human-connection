@@ -8,6 +8,7 @@ import {
 } from "../lib/engine.mjs";
 import { hosts } from "../lib/catalog.mjs";
 import { makeBrowserRequest } from "../pages/transport.mjs";
+import { demoGuaranteeDeadline } from "../lib/demo-policy.mjs";
 const start = 1700000000000;
 function runner() {
   let s = initialState();
@@ -228,7 +229,7 @@ test("demo booking requires age and terms and accepts location-free and legacy c
   assert.throws(() => r.run("hold", { hostId: "maya" }), /eligibility/);
   assert.throws(
     () => r.run("eligibility", { adult: false, terms: true }),
-    /Confirm you are 18/,
+    /meet the eligibility requirements/,
   );
   assert.throws(
     () => r.run("eligibility", { adult: true, terms: false }),
@@ -516,6 +517,24 @@ test("post-delivery refund preserves historical completion and reverses tip", ()
   assert.equal(r.s.bookings[0].tipRefunded, true);
   assert.equal(r.s.journals.length, 5);
   balance(r.s);
+});
+test("seven-calendar-day demo guarantee reverses the full session and tip without a reason", () => {
+  const r = runner();
+  const id = completed(r);
+  r.run("tip", { bookingId: id, cents: 500 }, start + 21_000);
+  const deadline = demoGuaranteeDeadline(r.s.bookings[0].endedAt);
+  assert.equal(new Date(deadline).toISOString().endsWith("23:59:59.999Z"), true);
+  r.run("refund-guarantee", { bookingId: id }, deadline);
+  assert.equal(r.s.refunds[0].status, "REFUNDED");
+  assert.equal(r.s.bookings[0].payment, "SIMULATED_REFUNDED");
+  assert.equal(r.s.bookings[0].tipRefunded, true);
+  balance(r.s);
+  const expired = runner();
+  const expiredId = completed(expired);
+  assert.throws(
+    () => expired.run("refund-guarantee", { bookingId: expiredId }, demoGuaranteeDeadline(expired.s.bookings[0].endedAt) + 1),
+    /seven-day demo refund window/,
+  );
 });
 test("summaries hide request keys and disable live payments", () => {
   const r = runner();

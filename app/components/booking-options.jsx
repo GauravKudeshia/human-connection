@@ -71,9 +71,12 @@ export function EligibilityFields({ value, onChange }) {
   return (
     <fieldset className="eligibility">
       <legend>Before your first demo moment</legend>
-      <p>Use fictional details throughout this adults-only demo.</p>
+      <p>Use fictional details throughout this staging demo.</p>
       {[
-        ["adult", "I am 18 or older."],
+        ["adult", <>I meet the eligibility requirements in the{" "}
+          <a href="./policies/terms.html" target="_blank" rel="noreferrer">
+            draft Terms of Service
+          </a>.</>],
         [
           "terms",
           "I understand this is a platonic entertainment demo, not therapy, dating or crisis care. No real payment or call will occur.",

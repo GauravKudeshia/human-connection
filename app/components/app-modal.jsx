@@ -84,8 +84,11 @@ export default function AppModal({
           </div>
           <h3>Conversations, with clear boundaries</h3>
           <p>
-            The demo offers platonic entertainment for adults 18 and older.
-            The proposed live service is for adults in the U.S.
+            This is a platonic entertainment service, not dating, therapy,
+            medical advice or crisis care. Eligibility requirements are in the{" "}
+            <a href="./policies/terms.html" target="_blank" rel="noreferrer">
+              draft Terms of Service
+            </a>.
           </p>
           <h3>You stay in control</h3>
           <p>
@@ -116,7 +119,7 @@ export default function AppModal({
       {modal.type === "terms" && (
         <div className="modal-content">
           <p>
-            Human Connection V1.3 is an interactive prototype of a human
+            Stay a Sec V1.3 is an interactive prototype of a human
             conversation marketplace.
           </p>
           <div className="info-item">
@@ -400,7 +403,10 @@ export default function AppModal({
                   checked={adult}
                   onChange={(e) => setAdult(e.target.checked)}
                 />
-                I am 18 or older.
+                I meet the host eligibility requirements in the{" "}
+                <a href="./policies/hosts.html" target="_blank" rel="noreferrer">
+                  draft Host Participation Terms
+                </a>.
               </label>
               <button className="primary full" disabled={busy}>
                 Submit demo application
