@@ -96,7 +96,10 @@ function renderMarkdown(markdown) {
   let listType = null;
   function flushParagraph() {
     if (paragraph.length) {
-      output.push(`<p>${inlineMarkdown(paragraph.join(" "))}</p>`);
+      const metadata = paragraph.every((line) => /^\*\*[^*]+:\*\*/.test(line));
+      output.push(metadata
+        ? `<p class="policy-meta">${paragraph.map(inlineMarkdown).join("<br>")}</p>`
+        : `<p>${inlineMarkdown(paragraph.join(" "))}</p>`);
       paragraph = [];
     }
   }
@@ -158,6 +161,7 @@ async function buildPolicyPages() {
     main{padding:34px 0 52px}.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:clamp(20px,5vw,46px)}
     h1,h2,h3,h4{font-family:var(--serif);font-weight:400;line-height:1.2}h1{font-size:clamp(34px,6vw,48px);margin:0 0 22px}h2{font-size:30px;margin:38px 0 12px}h3{font-size:24px;margin:30px 0 10px}h4{font-size:20px;margin:24px 0 8px}
     p{margin:0 0 18px;color:#4b5148}ul,ol{padding-left:26px;margin:0 0 22px}li{margin:0 0 8px;color:#4b5148}hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+    .policy-meta{line-height:2;overflow-wrap:anywhere}
     .draft-notice{background:#f5ead7;border-left:4px solid var(--coral);padding:16px 18px;border-radius:8px;margin:0 0 26px;color:#583e2e;font-weight:600}
     .policy-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:24px}.policy-link{display:block;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-decoration:none;font-weight:600}.policy-link:hover{border-color:#7e8b70;background:#f1f2e9}
     footer{border-top:1px solid var(--line);padding:20px 0 36px;color:var(--muted);font-size:14px;display:flex;gap:12px 22px;flex-wrap:wrap}footer a{overflow-wrap:anywhere}
