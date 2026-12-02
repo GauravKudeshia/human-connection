@@ -4,6 +4,7 @@ import { ArrowRight, Headphones, Video } from "lucide-react";
 import { money } from "../../lib/catalog.mjs";
 import { priceFor } from "../../lib/demo-policy.mjs";
 import { Modal } from "./shared";
+import { reviewPageHref } from "../../lib/presentation.mjs";
 
 export function SessionOptions({
   preferences,
@@ -30,6 +31,10 @@ export function SessionOptions({
           ))}
         </div>
       </fieldset>
+      <p className="microcopy">
+        These are fictional sample totals. See the{" "}
+        <a href={reviewPageHref("pricing.html")} target="_blank" rel="noreferrer">proposed live pricing</a>.
+      </p>
       <fieldset>
         <legend>How would you like to connect?</legend>
         <div className="segmented">
@@ -74,7 +79,7 @@ export function EligibilityFields({ value, onChange }) {
       <p>Use fictional details throughout this staging demo.</p>
       {[
         ["adult", <>I meet the eligibility requirements in the{" "}
-          <a href="./policies/terms.html" target="_blank" rel="noreferrer">
+          <a href={reviewPageHref("policies/terms.html")} target="_blank" rel="noreferrer">
             draft Terms of Service
           </a>.</>],
         [

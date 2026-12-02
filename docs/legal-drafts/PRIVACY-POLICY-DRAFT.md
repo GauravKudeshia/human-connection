@@ -31,6 +31,8 @@ We do not routinely record live audio/video conversations or create transcripts 
 
 The static preview uses browser `sessionStorage` for fictional, per-tab demo state. Its current transport is local to that tab and sends no business state to the application server. Anyone using the preview should use fictional information and should not submit real personal, payment, or safety details.
 
+Opening the public website still makes network requests. GitHub Pages hosts the site and [logs visitors’ IP addresses for security](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection). The pages load their typography from Google Fonts, whose servers [receive an IP address to deliver fonts](https://fonts.googleblog.com/2022/11/your-privacy-and-google-fonts.html). These hosting and font requests are separate from the fictional booking and feedback state held in your tab. Following an external link or sending an email also uses the relevant external service.
+
 The separate marketplace beta is designed to use an identity provider, encrypted HTTP-only sign-in cookies, server-side marketplace records, and private object storage for submitted profile media when configured. A production privacy notice must describe the actual deployed bindings and logging, not only this source-code design. The beta and live service are not equivalent to the static preview.
 
 ## 4. How we use information

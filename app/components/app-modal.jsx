@@ -10,7 +10,7 @@ import {
   PhoneOff,
 } from "lucide-react";
 import { hosts } from "../../lib/catalog.mjs";
-import { browserDemo } from "../../lib/presentation.mjs";
+import { browserDemo, reviewPageHref } from "../../lib/presentation.mjs";
 import { hasPendingReviews } from "../../lib/demo-policy.mjs";
 import { Modal, Empty, SignIn, human } from "./shared";
 import ProfileDialog from "./profile-dialog";
@@ -20,6 +20,7 @@ export default function AppModal({
   setModal,
   s,
   busy,
+  now,
   act,
   onFavorite,
   isAvailable,
@@ -86,7 +87,7 @@ export default function AppModal({
           <p>
             This is a platonic entertainment service, not dating, therapy,
             medical advice or crisis care. Eligibility requirements are in the{" "}
-            <a href="./policies/terms.html" target="_blank" rel="noreferrer">
+            <a href={reviewPageHref("policies/terms.html")} target="_blank" rel="noreferrer">
               draft Terms of Service
             </a>.
           </p>
@@ -148,8 +149,9 @@ export default function AppModal({
           <p>
             Cancel before joining for a full simulated refund. After checkout,
             enter within three minutes or the reservation expires with a full
-            automatic demo reversal. Early exits and failed service create a
-            refund review. Tips are optional after completed sessions, within 24
+            automatic demo reversal. You can also use the seven-day demo
+            satisfaction refund after a completed, interrupted or early-ended
+            session, even if a review is already open. Tips are optional after completed sessions, within 24
             hours, with a $1–$50 range. No real funds move.
           </p>
           <p>
@@ -291,7 +293,7 @@ export default function AppModal({
         </div>
       )}
       {modal.type === "receipt" && (
-        <ReceiptPanel b={b} s={s} setModal={setModal} act={act} />
+        <ReceiptPanel b={b} s={s} now={now} busy={busy} setModal={setModal} act={act} />
       )}
       {modal.type === "report" && (
         <form
@@ -404,7 +406,7 @@ export default function AppModal({
                   onChange={(e) => setAdult(e.target.checked)}
                 />
                 I meet the host eligibility requirements in the{" "}
-                <a href="./policies/hosts.html" target="_blank" rel="noreferrer">
+                <a href={reviewPageHref("policies/hosts.html")} target="_blank" rel="noreferrer">
                   draft Host Participation Terms
                 </a>.
               </label>

@@ -65,6 +65,7 @@ A hosted staging environment needs a reviewed copy of the example configuration,
 - [Architecture](docs/PRODUCTION-ARCHITECTURE.md), [roadmap](docs/IMPLEMENTATION-ROADMAP.md), [readiness](docs/PRODUCTION-READINESS-CHECKLIST.md)
 - [Security](docs/SECURITY-THREAT-MODEL.md), [provider decisions](docs/PROVIDER-INTEGRATION-DECISIONS.md), [operations](docs/BETA-OPERATIONS-RUNBOOK.md)
 - [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) and [asset credits](ASSETS.md)
+- [Latest application audit](docs/APPLICATION-AUDIT-2026-12-02.md) — reproduced refund and pricing gaps, fixes, 297 tests, mobile checks, and open launch work
 - [Stay a Sec release audit](docs/STAY-A-SEC-RELEASE-AUDIT.md) — three-pass review of the public demo, policies, and remaining paid-launch gates
 - [V3 implementation tracker](docs/MASTER-IMPLEMENTATION-TRACKER.md), [research evidence](docs/RESEARCH-EVIDENCE-MATRIX.md), [competitor patterns](docs/COMPETITOR-ANALYSIS.md), and [unit economics](docs/MARKETPLACE-ECONOMICS.md)
 
