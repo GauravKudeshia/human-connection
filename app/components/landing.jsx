@@ -8,11 +8,10 @@ import {
   RotateCw,
 } from "lucide-react";
 import { activities } from "../../lib/activities.mjs";
-import { styleName, money } from "../../lib/catalog.mjs";
-import { priceFor } from "../../lib/demo-policy.mjs";
+import { styleName } from "../../lib/catalog.mjs";
 import { momentPhoto } from "../../lib/presentation.mjs";
 import ExperienceBoard from "./experience-board";
-import { expName } from "./shared";
+import { expName, Mark } from "./shared";
 
 const samples = ["laugh-banter", "hear-day", "distract-trivia"].map((id) =>
   activities.find((activity) => activity.id === id),
@@ -73,7 +72,7 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
     <>
       <section className="moment-hero" aria-labelledby="welcome-heading">
         <div className="welcome-copy">
-          <p className="welcome-kicker">One-to-one conversations</p>
+          <p className="welcome-kicker"><span className="hero-smile"><Mark /></span>One-to-one conversations</p>
           <h1 id="welcome-heading">
             In the mood for <em>good company?</em>
           </h1>
@@ -82,8 +81,7 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
             a human host.
           </p>
           <p className="welcome-pricing">
-            Try 15 minutes for {money(priceFor(15))} or 30 minutes for{" "}
-            {money(priceFor(30))} in the demo. No card or real charge.
+            Explore a simulated conversation. No card or real charge.
           </p>
         </div>
         <ExperienceBoard onChoose={onChoose} />
@@ -115,7 +113,7 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
         <div>
           <Heart size={23} aria-hidden="true" />
           <span>
-            <strong>Friendly company for adults 18+</strong>
+            <strong>Good company, your way</strong>
             <small>
               Platonic entertainment. Therapy, dating and crisis care are
               outside the service.

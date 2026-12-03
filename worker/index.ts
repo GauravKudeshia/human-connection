@@ -4,6 +4,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { createMarketplace } from "../lib/marketplace/store.mjs";
 import { createSessionService } from "../lib/marketplace/sessions.mjs";
 import { createPaymentService } from "../lib/marketplace/finance.mjs";
+import { createWallet } from "../lib/marketplace/wallet.mjs";
 import { sweepGuestInvitations } from "../lib/marketplace/guest-invitations.mjs";
 import {
   createPrivacy,
@@ -62,6 +63,7 @@ const worker = {
                 allowTestRooms: true,
               })
             : undefined;
+        if (config.MARKETPLACE_WALLET_SIMULATION === "true") await createWallet(db).expire();
         await createSessionService(db, { videoProvider }).expire();
         await createMarketplace(db).expire();
       });

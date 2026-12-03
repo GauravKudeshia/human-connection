@@ -1,10 +1,16 @@
-# Human Connection
+# Stay a Sec
 
-Human Connection offers three short hosted experiences: **Make Me Laugh**, **Hear Me Out** and **Distract Me**. This repository contains a public browser simulator and a separate, server-authorized staging marketplace. The development branch is `feature/research-driven-beta-foundation`; no live marketplace deployment has been made.
+Stay a Sec offers three short hosted experiences: **Make Me Laugh**, **Hear Me Out** and **Distract Me**. This repository contains a public browser simulator and separate server-authorized marketplace source. The public GitHub Pages site is a demo, not a live booking or payment service.
 
 [Open the public interactive demo](https://gauravkudeshia.github.io/human-connection/). It uses fictional hosts, simulated payments and simulated rooms. It needs no account or payment card. Its role previews never grant access to the staging database.
 
+[Pricing preview](https://gauravkudeshia.github.io/human-connection/pricing.html) and [policy previews](https://gauravkudeshia.github.io/human-connection/policies/) are public review drafts. The Terms, Privacy, Refund, Safety and Host documents are not yet effective live-service policies. The intended seven-calendar-day satisfaction guarantee is simulated in the public demo and authenticated staging wallet, including reversal of a confirmed session tip; real payment refunds remain provider-dependent.
+
+[Open the updated staging application](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta). It requires the existing Cloudflare account access and then application sign-in. Wallet funds and calls remain simulated. See the [December 3 refund release](docs/STAGING-REFUND-RELEASE-2026-12-03.md) for deployment evidence and remaining launch requirements.
+
 Read the [Master Prompt compliance record](docs/MASTER-PROMPT-COMPLIANCE.md) for current capability status and the [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) for the limits of verification. Older V1.3 and November 14 records are historical snapshots.
+
+The [V3 pricing and wallet review](docs/WALLET-V3.md) describes the isolated simulator, including configuration, immutable pricing, refund policy, verified review milestones, and known limits. [Provider approval gates](docs/WALLET-PROVIDER-GATES.md) cover the separate real-money decision.
 
 ## Run and test locally
 
@@ -35,11 +41,11 @@ The automated tests use transactional SQLite behind the D1 statement interface, 
 9. Configure the private `MARKETPLACE_MEDIA` R2 binding for authenticated introduction clips and reviewed profile photos. No public bucket or identity document upload is used.
 10. Configure the example minute cron and an authorized sandbox notification destination to exercise leased outbox delivery, alerts, expiry, financial retries and reviewed privacy processing. Notification delivery remains unconfigured by default.
 
-Actual identity/payment/video account verification and hosted deployment have **not** been performed. The user selected local verification for this iteration.
+The automated checks below do not establish the configuration or operating status of any hosted identity, payment or video account. Verify each deployed environment and its provider callbacks independently before a live pilot.
 
 ## Financial and privacy controls
 
-Base and tip refunds support monotonic cumulative amounts and immutable compensation. Full or partial base awards require finance review. Test connected-account transfers require a separate disabled-by-default `MARKETPLACE_ALLOW_TEST_TRANSFERS` gate, settled journal balances and a different finance approver. These transfers are not bank payouts. Production merchant structure and bank payout dispatch remain approval-dependent work.
+Base and tip refunds support monotonic cumulative amounts and immutable compensation. The simulated wallet lets a customer claim the full remaining session charge and confirmed tip within seven calendar days, without staff review. The legacy sandbox payment flow and staff-entered corrections retain their finance authorization requirements. Test connected-account transfers require a separate disabled-by-default `MARKETPLACE_ALLOW_TEST_TRANSFERS` gate, settled journal balances and a different finance approver. These transfers are not bank payouts. Production merchant structure and bank payout dispatch remain approval-dependent work.
 
 Account closure immediately revokes access and availability. Scheduled private-data erasure requires an explicitly reviewed retention policy and every duration in `.env.example`; destructive processing defaults off. Legal/safety/financial holds preserve required evidence. [Privacy operations](docs/PRIVACY-RETENTION-OPERATIONS.md) describes receipts, holds, retries and the limits of R2/database coordination. External provider account deletion remains a separate operation.
 
@@ -51,9 +57,9 @@ The original full-stack simulator remains separately testable. Apply `drizzle/00
 
 ## Staging and public publishing
 
-GitHub Pages serves `docs/index.html` and cannot execute authentication, database, payment or video routes. `npm run build:pages` rebuilds the static demo. The updated marketplace source is on the development branch; it is not a publicly deployed application.
+GitHub Pages serves `docs/index.html` and cannot execute authentication, database, payment or video routes. `npm run build:pages` rebuilds the static demo, pricing preview and policy previews. Any authenticated marketplace deployment uses a separate Worker environment; the public Pages site does not establish that environment's readiness.
 
-A hosted staging environment needs a reviewed copy of the example configuration, isolated D1/R2, server secrets, restricted access, migrations, callback destinations and a restore drill. No staging resources are provisioned by local scripts. Production deployment, live charges, stranger calls, real payouts and customer communications require explicit authorization under the project brief.
+A hosted staging environment needs a reviewed copy of the example configuration, isolated D1/R2, server secrets, restricted access, migrations, callback destinations and a restore drill. No staging resources are provisioned by local scripts. Live charges, paid stranger calls, real payouts and customer communications require approved policies, provider fit, operational ownership and verified controls before launch.
 
 ## Engineering records
 
@@ -61,6 +67,9 @@ A hosted staging environment needs a reviewed copy of the example configuration,
 - [Architecture](docs/PRODUCTION-ARCHITECTURE.md), [roadmap](docs/IMPLEMENTATION-ROADMAP.md), [readiness](docs/PRODUCTION-READINESS-CHECKLIST.md)
 - [Security](docs/SECURITY-THREAT-MODEL.md), [provider decisions](docs/PROVIDER-INTEGRATION-DECISIONS.md), [operations](docs/BETA-OPERATIONS-RUNBOOK.md)
 - [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) and [asset credits](ASSETS.md)
+- [Latest staging refund release](docs/STAGING-REFUND-RELEASE-2026-12-03.md) — customer guarantee, 303 tests, mobile/keyboard checks and verified deployment settings
+- [December 2 application audit](docs/APPLICATION-AUDIT-2026-12-02.md) — original refund and pricing findings, fixes and launch gaps
+- [Stay a Sec release audit](docs/STAY-A-SEC-RELEASE-AUDIT.md) — three-pass review of the public demo, policies, and remaining paid-launch gates
 - [V3 implementation tracker](docs/MASTER-IMPLEMENTATION-TRACKER.md), [research evidence](docs/RESEARCH-EVIDENCE-MATRIX.md), [competitor patterns](docs/COMPETITOR-ANALYSIS.md), and [unit economics](docs/MARKETPLACE-ECONOMICS.md)
 
 Preserve the cream, forest-green and terracotta identity, the three experience choices and the existing demo regression coverage. No social feed, random stranger chat, AI host, clinical treatment, default recording or invented real-host performance is introduced.

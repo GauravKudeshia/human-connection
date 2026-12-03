@@ -151,9 +151,8 @@ export default function InviteFriend({ booking, now, busy, act }) {
       {status === "GUEST_OPENED" && (
         <>
           <p>
-            Guest preview for adults 18 and older. Join the existing
-            session at no additional cost. Keep the conversation platonic,
-            respectful and free of recording.
+            Guest preview. Join the existing session at no additional cost.
+            Keep the conversation platonic, respectful and free of recording.
           </p>
           <label className="checkbox-row">
             <input
@@ -161,7 +160,11 @@ export default function InviteFriend({ booking, now, busy, act }) {
               checked={consent}
               onChange={(event) => setConsent(event.target.checked)}
             />{" "}
-            I am 18 or older and accept these demo terms.
+            I meet the eligibility requirements in the{" "}
+            <a href="./policies/terms.html" target="_blank" rel="noreferrer">
+              draft Terms of Service
+            </a>{" "}
+            and accept these demo boundaries.
           </label>
           <button
             type="button"

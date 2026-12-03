@@ -89,6 +89,12 @@ export const money = (cents) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     (cents || 0) / 100,
   );
+export function usdCents(value) {
+  const match = typeof value === "string" && value.trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
 export const human = (value) =>
   String(value || "")
     .toLowerCase()

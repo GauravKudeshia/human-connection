@@ -22,6 +22,7 @@ import {
 
 import { useResource } from "./beta-resource";
 import { HostSchedule, ScheduledReservations } from "./beta-schedule";
+import { HostPricing, PricingAppeal, PricingApplication, WalletFinance, WalletHostEconomics } from "./beta-wallet-admin";
 
 export { useResource } from "./beta-resource";
 
@@ -228,18 +229,30 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
       )}
       {earnings && (
         <div className="beta-card">
-          <h2>Recorded earnings</h2>
+          <h2>{earnings.simulated ? "Simulated earnings" : "Recorded earnings"}</h2>
           <p>
             Base earnings {money(earnings.baseCents)} · Tip principal{" "}
             {money(earnings.tipCents)}
           </p>
-          <p className="beta-small">
-            These amounts come from the staging journal. Payout activation
-            requires the approved merchant setup.
-          </p>
+          {earnings.simulated ? (
+            <>
+              <dl className="beta-quote">
+                {Number.isSafeInteger(earnings.billableMs) && <div><dt>Completed billable time</dt><dd>{Math.floor(earnings.billableMs / 1000)} seconds</dd></div>}
+                {Number.isSafeInteger(earnings.adjustmentsCents) && <div><dt>Refund adjustments</dt><dd>{money(earnings.adjustmentsCents)}</dd></div>}
+                {Number.isSafeInteger(earnings.pendingPayoutCents) && <div><dt>Simulated payable balance</dt><dd>{money(earnings.pendingPayoutCents)}</dd></div>}
+                {Number.isSafeInteger(earnings.paidOutCents) && <div><dt>Completed payouts</dt><dd>{money(earnings.paidOutCents)}</dd></div>}
+              </dl>
+              <p className="beta-small">Payouts are disabled in this simulator.</p>
+            </>
+          ) : (
+            <p className="beta-small">These amounts come from the staging journal. Payout activation requires the approved merchant setup.</p>
+          )}
         </div>
       )}
       {isHost && <HostQuality api={api} revision={revision} />}
+      {approved && me.walletSimulation && (
+        <HostPricing api={api} revision={revision} run={run} busy={busy} />
+      )}
       {approved && (
         <HostProfileSettings
           api={api}
@@ -272,6 +285,7 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
       )}
       {canApply && (
         <HostApplicationEntry
+          walletSimulation={me.walletSimulation}
           key={me.id}
           run={run}
           busy={busy}
@@ -431,7 +445,7 @@ function HostBookings({ bookings, run, busy, onSelect }) {
             <span className="beta-status">{human(booking.status)}</span>
             <h3>{experiences.find(({ id }) => id === booking.experience)?.name}</h3>
             <p>
-              {booking.duration} minutes · {human(booking.format)} ·{" "}
+              {booking.pricing_model === "metered-wallet" && "Up to "}{booking.duration} minutes · {human(booking.format)} ·{" "}
               {languageName(booking.language) || booking.language}
             </p>
           </div>
@@ -754,7 +768,7 @@ function applicationChoices(draftValues, profileValues, fallback) {
   }
 }
 
-function HostApplication({ run, busy, application, draft, hasDraft }) {
+function HostApplication({ run, busy, application, draft, hasDraft, walletSimulation }) {
   const [step, setStep] = useState(0);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [name, setName] = useState(
@@ -839,14 +853,16 @@ function HostApplication({ run, busy, application, draft, hasDraft }) {
       </h3>
       {step === 0 && (
         <>
-          <p>Use your existing account. Hosts must be 18 or older. U.S. eligibility and identity are reviewed before approval.</p>
+          <p>Use your existing account. Host eligibility, location and identity requirements are reviewed before approval and listed in the{" "}
+            <a href="https://gauravkudeshia.github.io/human-connection/policies/hosts.html" target="_blank" rel="noreferrer">draft Host Participation Terms</a>.
+          </p>
           <label className="beta-checkbox">
             <input
               type="checkbox"
               checked={ageConfirmed}
               onChange={(event) => setAgeConfirmed(event.target.checked)}
             />
-            <span>I am 18 or older.</span>
+            <span>I meet the eligibility requirements in the draft Host Participation Terms.</span>
           </label>
         </>
       )}
@@ -866,7 +882,9 @@ function HostApplication({ run, busy, application, draft, hasDraft }) {
           <HostFormatFields formats={formats} onChange={setFormats} />
         </>
       )}
-      {step === 4 && (
+      {step === 4 && (walletSimulation ? (
+        <WalletHostEconomics />
+      ) : (
         <>
           <p>
             The sandbox rate is {money(BETA_PRICE_POLICY.prices[15])} for 15
@@ -874,7 +892,7 @@ function HostApplication({ run, busy, application, draft, hasDraft }) {
           </p>
           <p className="beta-small">The staging journal records simulated earnings. Live host earnings and payouts require an approved merchant setup.</p>
         </>
-      )}
+      ))}
       {step === 5 && (
         <>
           <p>Respect guest privacy and keep conversations platonic and non-clinical. Identity and experience reviews are part of approval.</p>
@@ -994,7 +1012,7 @@ function GuestReport({ record, run, busy }) {
   );
 }
 
-export function OperationsWorkspace({ api, run, busy, revision, roles }) {
+export function OperationsWorkspace({ api, run, busy, revision, roles, walletSimulation }) {
   const tabs = [];
   if (roles.some((role) => ["host_reviewer", "admin"].includes(role)))
     tabs.push(
@@ -1026,6 +1044,13 @@ export function OperationsWorkspace({ api, run, busy, revision, roles }) {
       ["booking-oversight", "Bookings"],
       ["availability", "Host availability"],
     );
+  if (walletSimulation && roles.some((role) => ["finance", "admin"].includes(role)))
+    tabs.push(["wallet-finance", "Wallet accounting"]);
+  if (walletSimulation && roles.includes("admin"))
+    tabs.push(
+      ["pricing-applications", "Host pricing"],
+      ["pricing-appeals", "Pricing appeals"],
+    );
   const [selected, setSelected] = useState(null);
   const [page, setPage] = useState(0);
   const [from, setFrom] = useState(() =>
@@ -1038,7 +1063,10 @@ export function OperationsWorkspace({ api, run, busy, revision, roles }) {
   const isSafety = ["safety", "safety-history", "demo-guest-reports"].includes(resource);
   const isWrittenReview =
     resource === "review-moderation" || resource === "review-published";
-  const isPaged = isSafety || isWrittenReview;
+  const isPricingQueue = ["pricing-applications", "pricing-appeals"].includes(resource);
+  const isPaged = isSafety || isWrittenReview || isPricingQueue;
+  const pageSize = resource === "pricing-applications" ? 10 : resource === "pricing-appeals" ? 50 : 100;
+  const pageItemLabel = isSafety ? "cases" : isPricingQueue ? "pricing records" : "reviews";
   const { data, error, loading } = useResource(
     api,
     resource || "me",
@@ -1155,12 +1183,17 @@ export function OperationsWorkspace({ api, run, busy, revision, roles }) {
         </p>
       )}
       {resource === "analytics" && data && <AnalyticsSummary data={data} />}
+      {resource === "wallet-finance" && data && <WalletFinance data={data} run={run} busy={busy} />}
       {resource === "transfers" && data && (
         <TransferWorkspace data={data} run={run} busy={busy} />
       )}
       {Array.isArray(data) &&
         data.map((record) =>
-          isWrittenReview ? (
+          resource === "pricing-applications" ? (
+            <PricingApplication key={record.id} record={record} api={api} revision={revision} run={run} busy={busy} />
+          ) : resource === "pricing-appeals" ? (
+            <PricingAppeal key={record.id} record={record} run={run} busy={busy} />
+          ) : isWrittenReview ? (
             <ReviewModeration
               key={record.bookingId + ":" + record.textVersion}
               record={record}
@@ -1193,25 +1226,25 @@ export function OperationsWorkspace({ api, run, busy, revision, roles }) {
             />
           ),
         )}
-      {isPaged && (page > 0 || data?.length === 100) && (
+      {isPaged && (page > 0 || data?.length === pageSize) && (
         <div
           className="beta-actions"
-          aria-label={isSafety ? "Safety case pages" : "Written review pages"}
+          aria-label={pageItemLabel + " pages"}
         >
           <button
             className="beta-secondary"
             disabled={page === 0}
             onClick={() => setPage(page - 1)}
           >
-            {isSafety ? "Previous cases" : "Previous reviews"}
+            Previous {pageItemLabel}
           </button>
           <span>Page {page + 1}</span>
           <button
             className="beta-secondary"
-            disabled={data?.length !== 100 || page >= 10000}
+            disabled={data?.length !== pageSize || page >= 10000}
             onClick={() => setPage(page + 1)}
           >
-            {isSafety ? "Next cases" : "Next reviews"}
+            Next {pageItemLabel}
           </button>
         </div>
       )}

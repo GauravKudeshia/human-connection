@@ -17,6 +17,7 @@ import { HostWorkspace, OperationsWorkspace, useResource } from "./beta-panels";
 import BetaSession from "./beta-session";
 import BetaHostDiscovery from "./beta-discovery";
 import { ScheduledReservations } from "./beta-schedule";
+import { WalletClosureNotice, WalletWorkspace } from "./beta-wallet";
 import {
   ClosureReceipt,
   PrivacyAccount,
@@ -32,7 +33,7 @@ const defaults = {
 };
 const staffRoles = ["admin", "host_reviewer", "safety", "finance"];
 const workspaceViews = { customer: "choose", host: "host", staff: "operations" };
-const independentActions = new Set(["end-session", "report", "block"]);
+const independentActions = new Set(["end-session", "wallet-end", "report", "block"]);
 const activeBookings = new Set(["REQUESTED", "ACCEPTED", "READY", "LIVE"]);
 
 function storeBookingInUrl(bookingId) {
@@ -192,6 +193,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     const experience = bookableExperiences.find(
       ({ id }) => id === booking.experience,
     );
+    if (me?.walletSimulation && experience)
+      void api.act("track", { name: "rebook_started", experience: experience.id }).catch(() => {});
     const style =
       experience &&
       stylesFor(experience.id).find(
@@ -207,6 +210,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     navigate("choose");
   }
   const roles = me?.roles || [];
+  const customerWallet = me?.walletSimulation && roles.includes("customer");
   const configured = session?.configured === true;
   const signedIn = session?.authenticated === true && me;
   const staffAccess = roles.some((role) => staffRoles.includes(role));
@@ -236,9 +240,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       </a>
       <header className="beta-header">
         <Link className="beta-brand" href="/beta">
-          human
-          <br />
-          connection<span>.</span>
+          stay a sec<span>.</span>
         </Link>
         {signedIn && (
           <nav aria-label="Your workspace">
@@ -254,6 +256,11 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             >
               My sessions
             </button>
+            {customerWallet && (
+              <button aria-current={view === "wallet" ? "page" : undefined} onClick={() => navigate("wallet")}>
+                Wallet
+              </button>
+            )}
             <button
               aria-current={view === "saved" ? "page" : undefined}
               onClick={() => navigate("saved")}
@@ -309,7 +316,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         )}
       </header>
       <p className="beta-notice">
-        Staging workspace · Test payments only · Live host service is disabled
+        {me?.walletSimulation || session?.publicConfig?.walletSimulation ? "Staging simulator · Simulated wallet and calls" : "Staging workspace · Test payments only · Live host service is disabled"}
       </p>
       <div className="beta-service-note">
         Controlled beta workspace · Live service availability depends on
@@ -361,6 +368,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     ? "Sign in to apply or manage your hosting workspace."
                     : "Choose a laugh, a listening ear, or a playful break with a human host."}
               </p>
+              {workspace === "customer" && session.publicConfig?.walletSimulation && (
+                <p>Conversations starting at 29¢ per minute. Explore with simulated funds.</p>
+              )}
               {configured ? (
                 <>
                   <button
@@ -374,8 +384,11 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
                   </button>
                   <p className="beta-small">
-                    Your sign-in provider also handles account recovery. Adults
-                    18+, U.S. only.
+                    Your sign-in provider also handles account recovery.
+                    Participation requirements are listed in the{" "}
+                    <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                      draft Terms of Service
+                    </a>.
                   </p>
                 </>
               ) : (
@@ -454,8 +467,12 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 onRepeat={repeat}
               />
             )}
+            {view === "wallet" && customerWallet && (
+              <WalletWorkspace api={api} run={run} busy={busy} revision={revision} />
+            )}
             {view === "account" && (
               <>
+                {customerWallet && <WalletClosureNotice api={api} revision={revision} onWallet={() => navigate("wallet")} />}
                 <PrivacyAccount api={api} />
                 <section className="beta-card" aria-labelledby="beta-account-host-heading">
                   <h2 id="beta-account-host-heading">{roles.includes("host") ? "Your host studio" : "Interested in hosting?"}</h2>
@@ -509,15 +526,25 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 busy={busy}
                 revision={revision}
                 roles={roles}
+                walletSimulation={me.walletSimulation}
               />
             )}
           </>
         )}
       </main>
       <footer className="beta-footer">
-        <span>Adults 18+ · U.S. · Platonic, non-clinical experiences</span>
+        <span>Platonic, non-clinical conversations · Participation requirements are in the Terms</span>
+        <span>
+          A product of InsightBridge Ventures LLC ·{" "}
+          <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
+          <a href="tel:+12342829936">234-282-9936</a>
+        </span>
         <Link href="/">Interactive demo</Link>
+        <a href="https://gauravkudeshia.github.io/human-connection/pricing.html">Pricing preview</a>
         {workspace === "customer" && <Link href="/become-a-host">Become a host</Link>}
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html">Terms draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/privacy.html">Privacy draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/refunds.html">Refund draft</a>
         <span>
           Private calls use participant access. Recording is off by default.
         </span>
@@ -542,6 +569,7 @@ function CustomerChoice({
   onSelect,
   onExperienceSelected,
 }) {
+  const walletSimulation = me.walletSimulation === true;
   const { data: eligibility, error: eligibilityError } = useResource(
     api,
     "eligibility",
@@ -742,6 +770,7 @@ function CustomerChoice({
         <h1 ref={choicesRef} tabIndex={-1}>
           What do you feel like?
         </h1>
+        {walletSimulation && <p>Conversations starting at 29¢ per minute. Explore with simulated funds.</p>}
         <div
           className="beta-experience-grid"
           role="group"
@@ -857,7 +886,7 @@ function CustomerChoice({
           </fieldset>
           <div className="beta-form-grid">
             <label>
-              Time
+              {walletSimulation ? "Availability window" : "Time"}
               <select
                 value={preferences.duration}
                 onChange={(event) =>
@@ -867,8 +896,8 @@ function CustomerChoice({
                   })
                 }
               >
-                <option value={15}>15 minutes</option>
-                <option value={30}>30 minutes</option>
+                <option value={15}>{walletSimulation ? "Up to 15 minutes" : "15 minutes"}</option>
+                <option value={30}>{walletSimulation ? "Up to 30 minutes" : "30 minutes"}</option>
               </select>
             </label>
             <label>
@@ -922,7 +951,7 @@ function CustomerChoice({
         <div className="beta-card beta-choice-summary">
           <h2>Your session details</h2>
           <p>
-            {preferences.duration} minutes · {human(preferences.format)} ·{" "}
+            {walletSimulation && "Up to "}{preferences.duration} minutes · {human(preferences.format)} ·{" "}
             {selectedLanguage?.label || "Choose a language"}
           </p>
           <p className="beta-small">
@@ -938,8 +967,11 @@ function CustomerChoice({
                   onChange={(event) => setConsent(event.target.checked)}
                 />
                 <span>
-                  I am 18 or older, currently in the United States, and accept
-                  the adults-only, platonic, non-clinical beta boundaries.
+                  I meet the eligibility requirements in the{" "}
+                  <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                    draft Terms of Service
+                  </a>{" "}
+                  and accept the platonic, non-clinical beta boundaries.
                 </span>
               </label>
               <button
@@ -986,7 +1018,9 @@ function CustomerChoice({
             </button>
           )}
           <p className="beta-small">
-            {money(BETA_PRICE_POLICY.prices[preferences.duration])} test price. You’ll confirm the total after a host accepts. Searching and declines create no charge.
+            {walletSimulation
+              ? "Conversations starting at 29¢ per minute. Review your host’s rate before you begin. You pay only for connected time in the simulator."
+              : `${money(BETA_PRICE_POLICY.prices[preferences.duration])} test price. You’ll confirm the total after a host accepts. Searching and declines create no charge.`}
           </p>
         </div>
       </div>
@@ -1026,6 +1060,7 @@ function CustomerChoice({
           error={searchError}
           preferences={preferences}
           languages={languages}
+          walletSimulation={walletSimulation}
           preferredHost={preferredHost}
           canRequest={canRequest}
           onSearch={searchDiscovery}
@@ -1061,9 +1096,9 @@ function BookingHistory({ api, run, busy, revision, onSelect, onRepeat }) {
               </h2>
               <p>
                 {new Date(booking.created_at).toLocaleString()} ·{" "}
-                {booking.duration} minutes · {human(booking.format)}
+                {booking.pricing_model === "metered-wallet" && "Up to "}{booking.duration} minutes · {human(booking.format)}
               </p>
-              <strong>{money(booking.amount_cents)}</strong>
+              <strong>{booking.pricing_model === "metered-wallet" ? `${money(booking.rate_cents)} per minute · Simulated` : money(booking.amount_cents)}</strong>
             </div>
             <div className="beta-actions">
               <button
