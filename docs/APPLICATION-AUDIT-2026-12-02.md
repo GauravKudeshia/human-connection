@@ -1,5 +1,7 @@
 # Application audit — December 2, 2026
 
+> **December 3 update:** The authenticated simulated-wallet guarantee is implemented and deployed, and staging configuration has been checked remotely. The [staging refund release record](STAGING-REFUND-RELEASE-2026-12-03.md) documents 303 passing tests, browser verification, deployment evidence and the remaining live-payment/operational gaps. The findings below are the original December 2 snapshot.
+
 ## Verdict
 
 **The public Stay a Sec demo works; the paid product is not ready to launch.** This follow-up found defects that the earlier release audit missed. It checks the published Pages experience, the current source, local builds/tests, and the available staging configuration. It does not establish that the protected Cloudflare deployment matches the source.

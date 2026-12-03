@@ -386,3 +386,158 @@ test("duplicate-deposit and chargeback reversals require unused funds and preser
   assert.equal(totals.feesCents, 90);
   assert.equal(totals.conversationCents, 29);
 });
+
+test("customer guarantee refunds the remaining session and tip without a reason or staff role", async (t) => {
+  const f = await fixture(t);
+  await f.fund(1000);
+  const id = await f.accept();
+  await f.start(id);
+  await f.connect(id);
+  await f.advanceConnected(id, 60_000);
+  await f.end(id);
+  await f.act(f.customer, "wallet-tip", { bookingId: id, cents: 200 });
+  await f.act(f.admin, "wallet-service-refund", { bookingId: id, cents: 9, reason: "Prior billing correction" });
+  await f.act(f.admin, "wallet-tip-refund", { bookingId: id, cents: 50, reason: "Prior tip correction" });
+  assert.equal((await f.call(id)).guarantee.refundableCents, 170);
+  const result = await f.act(f.customer, "wallet-refund-guarantee", { bookingId: id, cents: 999999 }, "claim");
+  assert.equal(result.baseRefundCents, 20);
+  assert.equal(result.tipRefundCents, 150);
+  assert.equal(result.simulated, true);
+  const receipt = await f.call(id);
+  assert.equal(receipt.chargeCents, 29);
+  assert.equal(receipt.refundCents, 29);
+  assert.equal(receipt.tipPrincipalCents, 200);
+  assert.equal(receipt.tipRefundCents, 200);
+  assert.equal(receipt.availableCents, 1000);
+  assert.equal(receipt.guarantee.eligible, false);
+  const { totals } = await f.finance();
+  assert.equal(totals.hostCents, 0);
+  assert.equal(totals.platformCents, 0);
+  assert.equal(totals.tipsCents, 0);
+  assert.equal(totals.outstandingCents, 1000);
+  assert.ok(totals.feesCents > 0);
+  f.tick(20 * 86_400_000);
+  assert.deepEqual(await f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "claim"), result);
+  assert.deepEqual(await f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "new-click"), result);
+});
+
+test("guarantee requires the owning active customer and an ended session inside the UTC calendar window", async (t) => {
+  const f = await fixture(t);
+  await f.fund(1000);
+  const id = await f.accept();
+  await f.start(id);
+  await f.connect(id);
+  await f.advanceConnected(id, 10_000);
+  await assert.rejects(f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }), { code: "GUARANTEE_UNAVAILABLE" });
+  await f.end(id);
+  await assert.rejects(f.act(f.other, "wallet-refund-guarantee", { bookingId: id }), { code: "NOT_FOUND" });
+  await assert.rejects(f.act(f.host, "wallet-refund-guarantee", { bookingId: id }), { code: "NOT_FOUND" });
+  f.db.sqlite.prepare("UPDATE mp_users SET status='SUSPENDED' WHERE id=?").run(f.customer.id);
+  await assert.rejects(f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }), { code: "ACCOUNT_UNAVAILABLE" });
+  f.db.sqlite.prepare("UPDATE mp_users SET status='ACTIVE' WHERE id=?").run(f.customer.id);
+  const call = await f.call(id);
+  assert.equal(new Date(call.guarantee.deadlineAt).toISOString().endsWith("23:59:59.999Z"), true);
+  const endedAt = f.db.sqlite.prepare("SELECT cursor_at FROM mp_wallet_calls WHERE booking_id=?").get(id).cursor_at;
+  f.tick(call.guarantee.deadlineAt - endedAt);
+  assert.equal((await f.act(f.customer, "wallet-refund-guarantee", { bookingId: id })).status, "REFUNDED");
+  const late = await fixture(t);
+  await late.fund(1000);
+  const lateId = await late.accept();
+  await late.start(lateId);
+  await late.connect(lateId);
+  await late.advanceConnected(lateId, 10_000);
+  await late.end(lateId);
+  const deadline = (await late.call(lateId)).guarantee.deadlineAt;
+  const ended = late.db.sqlite.prepare("SELECT cursor_at FROM mp_wallet_calls WHERE booking_id=?").get(lateId).cursor_at;
+  late.tick(deadline - ended + 1);
+  assert.equal((await late.call(lateId)).guarantee.eligible, false);
+  await assert.rejects(late.act(late.customer, "wallet-refund-guarantee", { bookingId: lateId }), { code: "GUARANTEE_UNAVAILABLE" });
+  assert.equal(late.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_guarantees").get().n, 0);
+});
+
+test("simultaneous guarantee clicks and staff corrections never refund more than the charge and tip", async (t) => {
+  const f = await fixture(t);
+  await f.fund(1000);
+  const id = await f.accept();
+  await f.start(id);
+  await f.connect(id);
+  await f.advanceConnected(id, 10_000);
+  await f.end(id);
+  await f.act(f.customer, "wallet-tip", { bookingId: id, cents: 200 });
+  const results = await Promise.allSettled([
+    f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "claim-a"),
+    f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "claim-a"),
+    f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "claim-b"),
+    f.act(f.admin, "wallet-service-refund", { bookingId: id, cents: 2, reason: "Concurrent staff correction" }),
+  ]);
+  assert.ok(results.slice(0, 3).every((result) => result.status === "fulfilled"));
+  assert.deepEqual(results[0].value, results[1].value);
+  assert.deepEqual(results[0].value, results[2].value);
+  if (results[3].status === "rejected") assert.equal(results[3].reason.code, "REFUND_LIMIT");
+  const receipt = await f.call(id);
+  assert.equal(receipt.refundCents, 5);
+  assert.equal(receipt.tipRefundCents, 200);
+  assert.equal(receipt.availableCents, 1000);
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_guarantees").get().n, 1);
+  await assert.rejects(f.act(f.admin, "wallet-tip-refund", { bookingId: id, cents: 1, reason: "Extra refund must fail" }), { code: "REFUND_LIMIT" });
+});
+
+test("a failed tip reversal rolls back the claim and base reversal together and can be retried", async (t) => {
+  const f = await fixture(t);
+  await f.fund(1000);
+  const id = await f.accept();
+  await f.start(id);
+  await f.connect(id);
+  await f.advanceConnected(id, 10_000);
+  await f.end(id);
+  await f.act(f.customer, "wallet-tip", { bookingId: id, cents: 200 });
+  f.db.sqlite.exec("CREATE TRIGGER fail_test_tip BEFORE INSERT ON mp_wallet_ledger WHEN NEW.kind='TIP_REFUND' BEGIN SELECT RAISE(ABORT,'Injected tip failure'); END");
+  await assert.rejects(f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "retry-claim"), /Injected tip failure/);
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_guarantees").get().n, 0);
+  assert.equal((await f.call(id)).refundCents, 0);
+  assert.equal((await f.call(id)).tipRefundCents, 0);
+  f.db.sqlite.exec("DROP TRIGGER fail_test_tip");
+  assert.equal((await f.act(f.customer, "wallet-refund-guarantee", { bookingId: id }, "retry-claim")).tipRefundCents, 200);
+  assert.equal((await f.call(id)).availableCents, 1000);
+});
+
+test("a tip racing a guarantee is either included in the refund or rejected without a deduction", async (t) => {
+  for (const tipFirst of [true, false]) {
+    const f = await fixture(t);
+    await f.fund(1000);
+    const id = await f.accept();
+    await f.start(id);
+    await f.connect(id);
+    await f.advanceConnected(id, 10_000);
+    await f.end(id);
+    const tasks = [() => f.act(f.customer, "wallet-tip", { bookingId: id, cents: 200 }),
+      () => f.act(f.customer, "wallet-refund-guarantee", { bookingId: id })];
+    const results = await Promise.allSettled((tipFirst ? tasks : tasks.reverse()).map((run) => run()));
+    assert.equal(results[tipFirst ? 1 : 0].status, "fulfilled");
+    const receipt = await f.call(id);
+    assert.equal(receipt.tipCents, 0);
+    assert.equal(receipt.availableCents, 1000);
+    await assert.rejects(f.act(f.customer, "wallet-tip", { bookingId: id, cents: 100 }), { code: "TIP_UNAVAILABLE" });
+  }
+});
+
+test("guarantee request keys cannot be replayed against another booking or funding action", async (t) => {
+  const f = await fixture(t);
+  await f.fund(1000, "deposit");
+  async function finish() {
+    const id = await f.accept();
+    await f.start(id);
+    await f.connect(id);
+    await f.advanceConnected(id, 10_000);
+    await f.end(id);
+    return id;
+  }
+  const first = await finish();
+  await assert.rejects(f.act(f.customer, "wallet-refund-guarantee", { bookingId: first }, "deposit"), { code: "KEY_REUSED" });
+  await f.act(f.customer, "wallet-refund-guarantee", { bookingId: first }, "claim");
+  await assert.rejects(f.fund(500, "claim"), { code: "KEY_REUSED" });
+  const second = await finish();
+  await assert.rejects(f.act(f.customer, "wallet-refund-guarantee", { bookingId: second }, "claim"), { code: "KEY_REUSED" });
+  await f.act(f.customer, "wallet-refund-guarantee", { bookingId: second }, "second-claim");
+  assert.equal((await f.view()).availableCents, 1000);
+});

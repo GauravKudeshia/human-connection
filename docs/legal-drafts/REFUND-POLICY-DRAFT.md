@@ -30,7 +30,7 @@ Any booking-specific cancellation window, host no-show remedy, authorization hol
 
 ## 4. Wallet funds and other purchases
 
-The current wallet is a simulation and does not accept real deposits. No live wallet refund can be promised from the current demo.
+The current wallet is a simulation and does not accept real deposits. Its seven-day satisfaction control returns the remaining simulated session charge and confirmed session tip to the simulated balance, without requiring an explanation. The receipt shows the deadline in UTC and lists each reversal. No real payment refund is issued by this simulation.
 
 Before any real wallet is offered, the operator must publish the approved rules for the return of unused funds, account closure, funding reversals, payment-method restrictions, taxes, time limits, and processing times, and obtain written provider approval for the flow. An unused wallet balance is separate from a refund of a completed session and must not be mislabeled as a session refund. The final customer-facing rule must identify whether unused funds are returned to the original payment method, restored to a balance, or handled another way and when.
 

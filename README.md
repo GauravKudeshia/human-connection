@@ -4,7 +4,9 @@ Stay a Sec offers three short hosted experiences: **Make Me Laugh**, **Hear Me O
 
 [Open the public interactive demo](https://gauravkudeshia.github.io/human-connection/). It uses fictional hosts, simulated payments and simulated rooms. It needs no account or payment card. Its role previews never grant access to the staging database.
 
-[Pricing preview](https://gauravkudeshia.github.io/human-connection/pricing.html) and [policy previews](https://gauravkudeshia.github.io/human-connection/policies/) are public review drafts. The Terms, Privacy, Refund, Safety and Host documents are not yet effective live-service policies. The intended seven-calendar-day satisfaction guarantee is simulated in the public demo, including reversal of a confirmed session tip; real payment refunds remain provider-dependent.
+[Pricing preview](https://gauravkudeshia.github.io/human-connection/pricing.html) and [policy previews](https://gauravkudeshia.github.io/human-connection/policies/) are public review drafts. The Terms, Privacy, Refund, Safety and Host documents are not yet effective live-service policies. The intended seven-calendar-day satisfaction guarantee is simulated in the public demo and authenticated staging wallet, including reversal of a confirmed session tip; real payment refunds remain provider-dependent.
+
+[Open the updated staging application](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta). It requires the existing Cloudflare account access and then application sign-in. Wallet funds and calls remain simulated. See the [December 3 refund release](docs/STAGING-REFUND-RELEASE-2026-12-03.md) for deployment evidence and remaining launch requirements.
 
 Read the [Master Prompt compliance record](docs/MASTER-PROMPT-COMPLIANCE.md) for current capability status and the [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) for the limits of verification. Older V1.3 and November 14 records are historical snapshots.
 
@@ -43,7 +45,7 @@ The automated checks below do not establish the configuration or operating statu
 
 ## Financial and privacy controls
 
-Base and tip refunds support monotonic cumulative amounts and immutable compensation. Full or partial base awards require finance review. Test connected-account transfers require a separate disabled-by-default `MARKETPLACE_ALLOW_TEST_TRANSFERS` gate, settled journal balances and a different finance approver. These transfers are not bank payouts. Production merchant structure and bank payout dispatch remain approval-dependent work.
+Base and tip refunds support monotonic cumulative amounts and immutable compensation. The simulated wallet lets a customer claim the full remaining session charge and confirmed tip within seven calendar days, without staff review. The legacy sandbox payment flow and staff-entered corrections retain their finance authorization requirements. Test connected-account transfers require a separate disabled-by-default `MARKETPLACE_ALLOW_TEST_TRANSFERS` gate, settled journal balances and a different finance approver. These transfers are not bank payouts. Production merchant structure and bank payout dispatch remain approval-dependent work.
 
 Account closure immediately revokes access and availability. Scheduled private-data erasure requires an explicitly reviewed retention policy and every duration in `.env.example`; destructive processing defaults off. Legal/safety/financial holds preserve required evidence. [Privacy operations](docs/PRIVACY-RETENTION-OPERATIONS.md) describes receipts, holds, retries and the limits of R2/database coordination. External provider account deletion remains a separate operation.
 
@@ -65,7 +67,8 @@ A hosted staging environment needs a reviewed copy of the example configuration,
 - [Architecture](docs/PRODUCTION-ARCHITECTURE.md), [roadmap](docs/IMPLEMENTATION-ROADMAP.md), [readiness](docs/PRODUCTION-READINESS-CHECKLIST.md)
 - [Security](docs/SECURITY-THREAT-MODEL.md), [provider decisions](docs/PROVIDER-INTEGRATION-DECISIONS.md), [operations](docs/BETA-OPERATIONS-RUNBOOK.md)
 - [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) and [asset credits](ASSETS.md)
-- [Latest application audit](docs/APPLICATION-AUDIT-2026-12-02.md) — reproduced refund and pricing gaps, fixes, 297 tests, mobile checks, and open launch work
+- [Latest staging refund release](docs/STAGING-REFUND-RELEASE-2026-12-03.md) — customer guarantee, 303 tests, mobile/keyboard checks and verified deployment settings
+- [December 2 application audit](docs/APPLICATION-AUDIT-2026-12-02.md) — original refund and pricing findings, fixes and launch gaps
 - [Stay a Sec release audit](docs/STAY-A-SEC-RELEASE-AUDIT.md) — three-pass review of the public demo, policies, and remaining paid-launch gates
 - [V3 implementation tracker](docs/MASTER-IMPLEMENTATION-TRACKER.md), [research evidence](docs/RESEARCH-EVIDENCE-MATRIX.md), [competitor patterns](docs/COMPETITOR-ANALYSIS.md), and [unit economics](docs/MARKETPLACE-ECONOMICS.md)
 

@@ -311,10 +311,37 @@ export function WalletConversation({ api, run, busy, revision, booking, customer
                 <div><dt>Estimated time remaining</dt><dd>{duration(call.remainingMs)}</dd></div>
               </>
             )}
-            {ended && call.tipCents > 0 && <div><dt>Optional tip</dt><dd>{money(call.tipCents)}</dd></div>}
-            {ended && call.refundCents > 0 && <div><dt>Refunded to wallet</dt><dd>{money(call.refundCents)}</dd></div>}
+            {ended && call.tipPrincipalCents > 0 && <div><dt>Original optional tip</dt><dd>{money(call.tipPrincipalCents)}</dd></div>}
+            {ended && call.refundCents > 0 && <div><dt>Conversation refunded to wallet</dt><dd>{money(call.refundCents)}</dd></div>}
+            {ended && call.tipRefundCents > 0 && <div><dt>Tip refunded to wallet</dt><dd>{money(call.tipRefundCents)}</dd></div>}
+            {ended && <div><dt>Final simulated net</dt><dd>{money(call.chargeCents - call.refundCents + call.tipCents)}</dd></div>}
           </dl>
           {ended && <p className="beta-small">Quote policy {call.policyVersion} · Reference {bookingId}</p>}
+          {ended && customer && call.guarantee?.deadlineAt && (
+            <div className="beta-wallet-flow">
+              <h3>Seven-day satisfaction refund</h3>
+              {call.guarantee.claim ? (
+                <p role="status">Your full remaining conversation charge and confirmed tip were returned to your simulated wallet. No real money moved.</p>
+              ) : (
+                <>
+                  <p>Request by {new Date(call.guarantee.deadlineAt).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC. No explanation or rating is required.</p>
+                  {call.guarantee.eligible ? (
+                    <>
+                      <p>This returns {money(call.guarantee.refundableCents)} for this conversation and any confirmed tip to your simulated wallet. It does not issue a real card refund.</p>
+                      <button type="button" className="beta-secondary" disabled={busy}
+                        onClick={() => run("wallet-refund-guarantee", { bookingId }, "The conversation charge and tip were refunded to your simulated wallet.")}>
+                        Request full simulated refund
+                      </button>
+                    </>
+                  ) : call.guarantee.refundableCents === 0 ? (
+                    <p>No simulated charge or tip remains to refund.</p>
+                  ) : (
+                    <p>The self-service window has ended. You can still <a href="mailto:admin@insightbridge.app">contact support</a> about a billing error or service problem.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           {!ended && call.endsAt && <p className="beta-small">Agreed availability ends by {new Date(call.endsAt).toLocaleTimeString()}.</p>}
           {!ended && (
             <>
@@ -339,7 +366,7 @@ export function WalletConversation({ api, run, busy, revision, booking, customer
           )}
         </>
       )}
-      {ended && call && customer && call.usageMs > 0 && call.chargeCents > 0 && (
+      {ended && call && customer && call.usageMs > 0 && call.chargeCents > call.refundCents && !call.guarantee?.claim && (
         <WalletTip api={api} wallet={wallet} call={call} bookingId={bookingId} run={run} busy={busy} />
       )}
       {bothConnected && guestInvitationsEnabled && (
@@ -361,7 +388,7 @@ function WalletTip({ api, wallet, call, bookingId, run, busy }) {
   async function submit(action, extra) {
     if (await run(action, { bookingId, ...extra }, action === "wallet-tip" ? "Simulated tip confirmed." : "Conversation left without a tip.")) setDone(true);
   }
-  if (call.tipCents || call.tipDeclined || done) return null;
+  if (call.tipPrincipalCents > 0 || call.tipDeclined || done) return null;
   const available = wallet?.availableCents ?? call.availableCents;
   return (
     <div className="beta-wallet-flow">

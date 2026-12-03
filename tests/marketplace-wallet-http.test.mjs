@@ -81,6 +81,20 @@ test("authenticated metered booking, settlement and receipts do not invoke sandb
   assert.equal(totals.tipsCents, 200);
   assert.equal((await f.db.prepare("SELECT COUNT(*) n FROM mp_payments").first()).n, 0);
   assert.equal((await f.db.prepare("SELECT COUNT(*) n FROM mp_video_rooms").first()).n, 0);
+  assert.equal((await f.post(f.other, "wallet-refund-guarantee", { bookingId })).status, 404);
+  const refunded = await f.post(f.customer, "wallet-refund-guarantee", { bookingId }, "customer-guarantee");
+  assert.equal(refunded.status, 200, JSON.stringify(refunded));
+  assert.equal(refunded.result.baseRefundCents, 5);
+  assert.equal(refunded.result.tipRefundCents, 200);
+  assert.equal((await f.read(f.customer, "wallet")).data.availableCents, 1000);
+  const finalReceipt = (await f.read(f.customer, "receipt", { id: bookingId })).data;
+  assert.equal(finalReceipt.receipt.net, 0);
+  assert.equal(finalReceipt.receipt.tipCharge, 200);
+  assert.equal(finalReceipt.receipt.tipRefund, 200);
+  assert.equal(finalReceipt.guarantee.claim.id, refunded.result.claimId);
+  assert.equal((await f.post(f.customer, "wallet-refund-guarantee", { bookingId }, "customer-guarantee", {
+    ...configuration, MARKETPLACE_MODE: "production",
+  })).error.code, "WALLET_DISABLED");
 });
 
 test("scheduled wallet rates remain locked across a host price change and check-in", async (t) => {
