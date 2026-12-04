@@ -12,7 +12,7 @@ If you completed a Stay a Sec session and were dissatisfied with the experience,
 
 For this draft, “full refund” includes the session's metered or fixed conversation charge and any optional tip that you expressly confirmed for that same session. It does not automatically refund an unrelated purchase or a different session. A session-linked charge is not reduced by a processing fee or platform deduction.
 
-Submit your request by **11:59 p.m. in the time zone shown on your session receipt on the seventh calendar day after the session ends**. When this policy is effective, a request made through its published in-app refund control or by emailing admin@insightbridge.app counts when received. You may include the session reference and a short explanation, but an explanation is optional. Do not send payment-card details or sensitive personal information.
+Submit your request by **11:59 p.m. UTC on the seventh calendar day after the session ends**. The receipt displays the deadline in UTC. When this policy is effective, a request made through its published in-app refund control or by emailing admin@insightbridge.app counts when received. You may include the session reference and a short explanation, but an explanation is optional. Do not send payment-card details or sensitive personal information.
 
 We will confirm receipt and, once the session and payment are identified, initiate an eligible refund within **five business days**. The bank, card issuer, or payment provider may take additional time to post the credit. If a provider rejects or cannot deliver the refund, we will contact you with the next available remedy rather than silently substituting store credit. Applicable statutory rights remain available regardless of this guarantee.
 

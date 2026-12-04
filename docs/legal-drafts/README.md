@@ -51,6 +51,6 @@ The five files are original drafts informed by the product code and the public s
 
 ## Refund promise captured in this draft
 
-The owner selected a **guaranteed** dissatisfaction refund with a **seven-calendar-day request window**. To give that promise a clear, customer-first meaning, the draft covers all amounts charged for the particular session, including its optional tip; it does not automatically refund unrelated sessions. It proposes submitting a valid refund to the provider within five business days, while explaining that the card issuer or bank controls when the credit appears. The seven-day deadline is the owner's stated decision. The five-business-day processing target and inclusion of tips are draft implementation details that must be confirmed before publication.
+The owner selected a **guaranteed** dissatisfaction refund with a **seven-calendar-day request window**. The draft covers amounts charged for the particular session, including its optional tip; it does not automatically refund unrelated sessions. The receipt and draft policy use an **11:59 p.m. UTC** deadline on the seventh calendar day after the session. A five-business-day provider-initiation target is still only a proposed draft detail; it is not a live payment capability or an effective commitment and needs review before publication.
 
 This refund promise has not been implemented for real payments. The wallet simulator's ledger and admin corrections are not card refunds.

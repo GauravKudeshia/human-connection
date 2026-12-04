@@ -4,7 +4,7 @@
 
 The authenticated Stay a Sec staging wallet now offers the approved seven-calendar-day satisfaction guarantee without requiring a reason or rating. It returns the remaining simulated session charge and confirmed session tip, shows both reversals on the receipt, and prevents a second refund. This closes the simulated-wallet gap found in the [December 2 audit](APPLICATION-AUDIT-2026-12-02.md). It does not implement a real payment refund or make the paid service launch-ready.
 
-- [Updated staging application](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta): protected by the existing Cloudflare account access, followed by application sign-in.
+- [Updated staging application](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta): publicly reachable for product review; host applications and account features require Auth0 sign-in. Wallet funds and calls remain simulated. The submitted host-media bucket remains private.
 - [Public interactive demo](https://gauravkudeshia.github.io/human-connection/): fictional browser simulation, available without an account.
 - [Refund policy preview](https://gauravkudeshia.github.io/human-connection/policies/refunds.html): still a draft, with the simulation's behavior stated explicitly.
 
@@ -27,6 +27,8 @@ The receipt retains the original tip, shows separate session/tip refunds and the
 The local browser fixture is a verification harness, not the hosted application. These checks do not substitute for independent authenticated hosted journeys, provider reconciliation, a security review or physical-device accessibility testing.
 
 ## Deployment evidence
+
+The access statement in the original December 3 deployment record below describes that deployment's configuration. Staging access was subsequently opened to visitors; this did not make the host-media R2 bucket public. Account and host workflows still require application sign-in.
 
 The additive `marketplace-wallet-guarantees.sql` migration is in the canonical migration list. The remote D1 database contains the new table and all three expected triggers. A pre-migration export was saved locally under the ignored `.wrangler/hosted-staging/backups/` directory with owner-only file permissions. No backup or secret value is committed to GitHub. This export is not evidence of a completed restore drill.
 

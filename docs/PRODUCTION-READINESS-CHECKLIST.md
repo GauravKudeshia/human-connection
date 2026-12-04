@@ -1,6 +1,6 @@
 # Production readiness checklist
 
-November 15, 2026. **Live launch remains gated.** Local engineering/test evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. A checked local item does not approve live operation.
+Reviewed December 4, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
 
 ## Local engineering evidence
 
@@ -15,12 +15,14 @@ November 15, 2026. **Live launch remains gated.** Local engineering/test evidenc
 
 ## Actual isolated staging verification
 
-- [ ] Approve/provision isolated Worker, D1/R2, restricted access, secrets and owner.
+The hosted staging marketplace has been provisioned separately from the public simulator. Its visitor page is publicly reachable; authenticated account and host workflows use Auth0. The staging Worker is configured for a marketplace D1 database and a private R2 media bucket. Wallet and calls remain simulated. The checked-in example and generated build config are not production settings. Recheck the remote bindings and access controls during the next hosted release because the web-only inspection in this audit could not read the Worker.
+
+- [ ] Reverify the current staging Worker, D1/R2 bindings, secret names, access controls and owner; provision a separate production environment only after the service and provider model are approved.
 - [ ] Exercise independent managed customer/host/reviewer/safety/finance accounts, verified email, recovery, sign-out, suspension, MFA and JWKS rotation.
-- [ ] Apply all ordered marketplace migrations and run hosted multi-client contention, load and object-access checks.
+- [ ] Verify all ordered marketplace migrations are present, then run hosted multi-client contention, load and object-access checks.
 - [ ] Exercise actual Stripe sandbox checkout/callbacks, cumulative partial/full refunds, tips, fees, disputes and account transfer reconciliation.
 - [ ] Establish two actual authenticated browsers in a Daily private room; verify permissions, audio/video, reconnection, ending, report/block and activity synchronization.
-- [ ] Verify actual private media moderation/access, upload failure cleanup and bucket protections.
+- [ ] Verify actual private media moderation/access, upload failure cleanup and bucket protections. The R2 bucket must remain private; only reviewed profile assets may be displayed through authorized application routes with host consent.
 - [ ] Configure schedule and authorized sandbox notification delivery; prove alert receipt, retry cutoff, role routing and incident ownership.
 - [ ] Export/restore a separate hosted database and exercise provider reconciliation after recovery.
 - [ ] Complete physical-device, independent-browser-engine, specialist accessibility and deployed security review.
