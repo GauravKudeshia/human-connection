@@ -4,7 +4,6 @@ Stay a Sec offers three short hosted experiences: **Make Me Laugh**, **Hear Me O
 
 [Open the public interactive demo](https://gauravkudeshia.github.io/human-connection/). It uses fictional hosts, simulated payments and simulated rooms. It needs no account or payment card. Its role previews never grant access to the staging database.
 
-[View the Zighello brand concept preview](https://gauravkudeshia.github.io/human-connection/concepts/zighello-brand-concept.html) — an exploratory, unapproved identity study; Stay a Sec remains the current product name.
 
 [Pricing preview](https://gauravkudeshia.github.io/human-connection/pricing.html) and [policy previews](https://gauravkudeshia.github.io/human-connection/policies/) are public review drafts. The Terms, Privacy, Refund, Safety and Host documents are not yet effective live-service policies. The intended seven-calendar-day satisfaction guarantee is simulated in the public demo and authenticated staging wallet, including reversal of a confirmed session tip; real payment refunds remain provider-dependent.
 
