@@ -72,13 +72,13 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
     <>
       <section className="moment-hero" aria-labelledby="welcome-heading">
         <div className="welcome-copy">
-          <p className="welcome-kicker"><span className="hero-smile"><Mark /></span>One-to-one conversations</p>
+          <p className="welcome-kicker"><span className="hero-smile"><Mark /></span>Your moment, your way</p>
           <h1 id="welcome-heading">
-            In the mood for <em>good company?</em>
+            What sounds good <em>right now?</em>
           </h1>
           <p className="welcome-intro">
-            Share a laugh, talk through your day, or take a playful break with
-            a human host.
+            Choose a story, try a game, or talk through your day. Set the pace
+            and make the next few minutes yours.
           </p>
           <p className="welcome-pricing">
             Explore a simulated conversation. No card or real charge.
@@ -113,7 +113,7 @@ export default function Landing({ onChoose, onBrowse, onHelp }) {
         <div>
           <Heart size={23} aria-hidden="true" />
           <span>
-            <strong>Good company, your way</strong>
+            <strong>Choose an activity. Set the pace.</strong>
             <small>
               Platonic entertainment. Therapy, dating and crisis care are
               outside the service.

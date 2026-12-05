@@ -120,8 +120,8 @@ export default function AppModal({
       {modal.type === "terms" && (
         <div className="modal-content">
           <p>
-            Stay a Sec V1.3 is an interactive prototype of a human
-            conversation marketplace.
+            Stay a Sec is an interactive demo for trying short stories, games,
+            and conversation styles with fictional hosts.
           </p>
           <div className="info-item">
             <Check size={18} />
@@ -390,7 +390,7 @@ export default function AppModal({
                 />
               </label>
               <label className="field-label">
-                What makes you good company?
+                What stories, games, or conversations would you lead?
                 <textarea
                   required
                   maxLength={1000}
