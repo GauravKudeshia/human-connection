@@ -639,7 +639,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
           </>
         )}
         <footer className="page-footer">
-          <span>A little human time, on your terms.</span>
+          <span>Stay a Sec, on your terms.</span>
           <span>
             Platonic entertainment · You can leave a conversation at any time
           </span>
