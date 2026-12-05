@@ -85,9 +85,6 @@ export default function MomentFinder({
       )}
       {step === 1 && (
         <>
-          <p className="selected-experience">
-            {expName(preferences.experience)}
-          </p>
           <div className="style-grid" role="group" aria-label="Conversation style">
             {styles.map((item) => {
               const selected = !surpriseSelected && style?.id === item.id;

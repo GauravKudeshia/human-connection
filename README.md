@@ -1,6 +1,6 @@
 # Stay a Sec
 
-Stay a Sec offers three short hosted experiences: **Make Me Laugh**, **Hear Me Out** and **Distract Me**. This repository contains a public browser simulator and separate server-authorized marketplace source. The public GitHub Pages site is a demo, not a live booking or payment service.
+Stay a Sec helps people choose a short activity for the moment: **Make Me Laugh**, **Hear Me Out** or **Distract Me**. The public GitHub Pages site is a free fictional demo; the separate signed-in application is a controlled staging simulator, not a live paid service.
 
 [Open the public interactive demo](https://gauravkudeshia.github.io/human-connection/). It uses fictional hosts, simulated payments and simulated rooms. It needs no account or payment card. Its role previews never grant access to the staging database.
 

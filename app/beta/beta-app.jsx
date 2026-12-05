@@ -353,23 +353,23 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         ) : !signedIn ? (
           <section className="beta-welcome">
             <div>
-              <p className="beta-eyebrow">SHORT, HOSTED HUMAN EXPERIENCES</p>
+              <p className="beta-eyebrow">YOUR MOMENT, YOUR WAY</p>
               <h1>
                 {staffWorkspace
                   ? "Staff sign-in"
                   : workspace === "host"
                     ? "Host studio"
-                    : <>A little human time,<br /><em>chosen by you.</em></>}
+                    : <>What sounds good<br /><em>right now?</em></>}
               </h1>
               <p>
                 {staffWorkspace
                   ? "Use your assigned staff account and multi-factor sign-in."
                   : workspace === "host"
                     ? "Sign in to apply or manage your hosting workspace."
-                    : "Choose a laugh, a listening ear, or a playful break with a human host."}
+                    : "Choose a story, try a game, or talk through your day. Set the pace and explore with a host who fits the moment."}
               </p>
               {workspace === "customer" && session.publicConfig?.walletSimulation && (
-                <p>Conversations starting at 29¢ per minute. Explore with simulated funds.</p>
+                <p>Explore proposed rates with simulated funds. No real payment or call is available here.</p>
               )}
               {configured ? (
                 <>
@@ -770,7 +770,7 @@ function CustomerChoice({
         <h1 ref={choicesRef} tabIndex={-1}>
           What do you feel like?
         </h1>
-        {walletSimulation && <p>Conversations starting at 29¢ per minute. Explore with simulated funds.</p>}
+        {walletSimulation && <p>Explore proposed rates with simulated funds. No real payment or call is available here.</p>}
         <div
           className="beta-experience-grid"
           role="group"
@@ -1019,7 +1019,7 @@ function CustomerChoice({
           )}
           <p className="beta-small">
             {walletSimulation
-              ? "Conversations starting at 29¢ per minute. Review your host’s rate before you begin. You pay only for connected time in the simulator."
+              ? "Review the simulated rate before you begin. This preview counts connected time only; no real payment or call is available."
               : `${money(BETA_PRICE_POLICY.prices[preferences.duration])} test price. You’ll confirm the total after a host accepts. Searching and declines create no charge.`}
           </p>
         </div>

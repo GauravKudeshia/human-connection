@@ -8,9 +8,9 @@ import { compareFundingPatterns, ILLUSTRATIVE_WALLET_FEE_POLICY } from "../../li
 export function WalletHostEconomics() {
   return (
     <>
-      <p>The simulated Starter rate is $0.29 per paid connected minute. The host receives 80% of conversation charges and 100% of optional tips. Stay a Sec receives 20% of conversation charges before expenses.</p>
-      <p>Hosts can apply for the $0.40 Established rate after 400 eligible reviews. Elite applicants need 1,000 eligible reviews and an overall rating of at least 4.8 out of 5. Approved Elite hosts can set their rate.</p>
-      <p className="beta-small">Pricing changes need approval at each milestone. Earnings depend on delivered time, demand and refunds. The simulator issues no payouts.</p>
+      <p>This staging simulator uses draft rates and compensation assumptions for internal flow testing. They are not approved live rates, a revenue-share offer, an earnings promise, or payout terms.</p>
+      <p>Tier thresholds and rate-setting rules shown in the simulator are illustrative and may change before any live host program is approved.</p>
+      <p className="beta-small">No paid sessions or host payouts are available here. Final rates, fees, tips and payout timing will be disclosed before live participation begins.</p>
     </>
   );
 }

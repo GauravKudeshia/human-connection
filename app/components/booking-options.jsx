@@ -76,7 +76,7 @@ export function EligibilityFields({ value, onChange }) {
   return (
     <fieldset className="eligibility">
       <legend>Before your first demo moment</legend>
-      <p>Use fictional details throughout this staging demo.</p>
+      <p>Use fictional details throughout this public demo.</p>
       {[
         ["adult", <>I meet the eligibility requirements in the{" "}
           <a href={reviewPageHref("policies/terms.html")} target="_blank" rel="noreferrer">
