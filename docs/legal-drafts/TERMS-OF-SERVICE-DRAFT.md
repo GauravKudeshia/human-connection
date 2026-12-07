@@ -15,7 +15,7 @@ Stay a Sec is **not** a dating service, therapy service, medical provider, menta
 
 ## 2. Eligibility and account information
 
-You must be at least 18 years old and legally able to enter an agreement where you live. Do not create an account or use a live session if you are under 18. You are responsible for keeping your sign-in credentials secure, providing truthful information, and promptly notifying us of suspected account misuse. Do not use another person's account or payment method without authorization.
+You must be at least 18 years old and legally able to enter an agreement where you live. Do not create an account or use a live session if you are under 18. The current staging beta also requires a U.S. eligibility acknowledgement. Its account flow records your attestation; it does not independently verify your age or physical location. The beta does not offer real payments or live sessions. Before a live launch, the supported markets and an appropriate age and jurisdiction verification process must be approved and implemented. You are responsible for keeping your sign-in credentials secure, providing truthful information, and promptly notifying us of suspected account misuse. Do not use another person's account or payment method without authorization.
 
 We may ask hosts for additional identity, age, profile, training, or payment verification before approving or continuing their participation. Verification does not guarantee a host's future conduct or a particular result.
 

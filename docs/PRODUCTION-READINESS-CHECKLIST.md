@@ -1,6 +1,6 @@
 # Production readiness checklist
 
-Reviewed December 4, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
+Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
 
 ## Local engineering evidence
 
@@ -15,7 +15,7 @@ Reviewed December 4, 2026. **Live launch remains gated.** Local engineering evid
 
 ## Actual isolated staging verification
 
-The hosted staging marketplace has been provisioned separately from the public simulator. Its visitor page is publicly reachable; authenticated account and host workflows use Auth0. The staging Worker is configured for a marketplace D1 database and a private R2 media bucket. Wallet and calls remain simulated. The checked-in example and generated build config are not production settings. Recheck the remote bindings and access controls during the next hosted release because the web-only inspection in this audit could not read the Worker.
+On December 7, the staging deployment record showed version `79787ae6-008a-4fad-8c1c-144a18d98366` receiving 100% of traffic. A browser review confirmed that `/beta` labels the wallet and calls as simulated and that `/become-a-host` says applications are for testing only, with no live profile or paid role. The generic `/beta/guest` route reported that an updated invitation link is required. The public Pages site continues to present fictional hosts and no real charges. This review did not sign into Auth0 or inspect secret values, test provider transactions, or verify physical devices. The staging Worker uses separate marketplace D1 and private R2 resources; the checked-in example and generated build config are not production settings.
 
 - [ ] Reverify the current staging Worker, D1/R2 bindings, secret names, access controls and owner; provision a separate production environment only after the service and provider model are approved.
 - [ ] Exercise independent managed customer/host/reviewer/safety/finance accounts, verified email, recovery, sign-out, suspension, MFA and JWKS rotation.
