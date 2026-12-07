@@ -373,16 +373,29 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
               )}
               {configured ? (
                 <>
-                  <button
-                    className="beta-primary"
-                    onClick={() =>
-                      location.assign(
-                        new URL(signIn, location.origin).href,
-                      )
-                    }
-                  >
-                    {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
-                  </button>
+                  <div className="beta-welcome-actions">
+                    <button
+                      className="beta-primary"
+                      onClick={() =>
+                        location.assign(
+                          new URL(signIn, location.origin).href,
+                        )
+                      }
+                    >
+                      {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
+                    </button>
+                    {workspace === "customer" && (
+                      <Link className="beta-secondary" href="/">
+                        Try the interactive demo
+                      </Link>
+                    )}
+                  </div>
+                  {workspace === "customer" && (
+                    <p className="beta-small">
+                      The demo uses fictional hosts and simulated sessions. It
+                      does not place real calls or charge you.
+                    </p>
+                  )}
                   <p className="beta-small">
                     Your sign-in provider also handles account recovery.
                     Participation requirements are listed in the{" "}
