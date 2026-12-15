@@ -12,6 +12,7 @@ import {
 import { styleRecommendationMessages } from "../../lib/style-recommendation.mjs";
 import { normalizeLanguageTag } from "../../lib/conversation-languages.mjs";
 import { BETA_PRICE_POLICY } from "../../lib/marketplace/pricing.mjs";
+import { publicDemoUrl } from "../../lib/public-demo.mjs";
 import { createBetaApi, human, money } from "./beta-api.mjs";
 import { HostWorkspace, OperationsWorkspace, useResource } from "./beta-panels";
 import BetaSession from "./beta-session";
@@ -45,6 +46,8 @@ function storeBookingInUrl(bookingId) {
 
 export default function BetaApp({ request = fetch, workspace = "customer" } = {}) {
   const [session, setSession] = useState(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [accessError, setAccessError] = useState(false);
   const [me, setMe] = useState(null);
   const [view, setView] = useState(workspaceViews[workspace]);
   const [preferences, setPreferences] = useState(defaults);
@@ -59,7 +62,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const independent = useRef(new Set());
   const identityRequests = useRef(0);
   const main = useRef(null);
+  const previousNavigation = useRef({ view, bookingId: selected?.id });
   function clearIdentity() {
+    setAccessError(false);
     setSession({ authenticated: false, configured: true });
     setMe(null);
     setSelected(null);
@@ -72,6 +77,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const refresh = useCallback(async () => {
     const version = ++identityRequests.current;
     const identity = await api.read("me");
+    if (!identity?.id) throw new Error("Your account could not be loaded.");
     if (version === identityRequests.current) setMe(identity);
   }, [api]);
   const openBooking = useCallback((booking) => {
@@ -103,18 +109,21 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
           await refresh();
         }
       })
-      .catch((issue) => active && setError(issue.message));
+      .catch(() => {
+        if (active) setAccessError(true);
+      });
     return () => {
       active = false;
     };
-  }, [api, refresh]);
+  }, [api, refresh, sessionAttempt]);
+  const profileLoaded = Boolean(me);
   useEffect(() => {
-    if (!session?.authenticated || view === "account") return;
+    if (!session?.authenticated || !profileLoaded || view === "account") return;
     const timer = setInterval(() => {
       void refresh().catch((issue) => setError(issue.message));
     }, 10000);
     return () => clearInterval(timer);
-  }, [session?.authenticated, refresh, view]);
+  }, [session?.authenticated, profileLoaded, refresh, view]);
   const hostAvailable = me?.hostAvailable === true;
   useEffect(() => {
     if (!hostAvailable) return;
@@ -147,6 +156,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     };
   }, [api, hostAvailable, refresh]);
   useEffect(() => {
+    const previous = previousNavigation.current;
+    if (previous.view === view && previous.bookingId === selected?.id) return;
+    previousNavigation.current = { view, bookingId: selected?.id };
     main.current?.focus();
   }, [view, selected?.id]);
   async function run(action, payload, message, { onError } = {}) {
@@ -213,6 +225,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const customerWallet = me?.walletSimulation && roles.includes("customer");
   const configured = session?.configured === true;
   const signedIn = session?.authenticated === true && me;
+  const accessFailed = accessError && (!session || session.authenticated);
   const staffAccess = roles.some((role) => staffRoles.includes(role));
   const staffWorkspace = workspace === "staff";
   const signIn = "/api/marketplace/auth/login?workspace=" + workspace;
@@ -345,7 +358,26 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             onOpen={openBooking}
           />
         )}
-        {!session || (session.authenticated && !me && !error) ? (
+        {accessFailed ? (
+          <section className="beta-card" aria-labelledby="beta-access-error">
+            <h1 id="beta-access-error">We couldn’t open your workspace</h1>
+            <p role="alert">Try again to check your account and permissions.</p>
+            <div className="beta-welcome-actions">
+              <button
+                className="beta-primary"
+                onClick={() => {
+                  setAccessError(false);
+                  setSessionAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Try again
+              </button>
+              {workspace === "customer" && (
+                <a className="beta-secondary" href={publicDemoUrl}>Try the interactive demo</a>
+              )}
+            </div>
+          </section>
+        ) : !session || (session.authenticated && !me) ? (
           <section className="beta-card" aria-busy="true">
             <h1>Opening your space…</h1>
             <p>Your account and permissions are being checked.</p>
@@ -373,16 +405,29 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
               )}
               {configured ? (
                 <>
-                  <button
-                    className="beta-primary"
-                    onClick={() =>
-                      location.assign(
-                        new URL(signIn, location.origin).href,
-                      )
-                    }
-                  >
-                    {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
-                  </button>
+                  <div className="beta-welcome-actions">
+                    <button
+                      className="beta-primary"
+                      onClick={() =>
+                        location.assign(
+                          new URL(signIn, location.origin).href,
+                        )
+                      }
+                    >
+                      {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
+                    </button>
+                    {workspace === "customer" && (
+                      <a className="beta-secondary" href={publicDemoUrl}>
+                        Try the interactive demo
+                      </a>
+                    )}
+                  </div>
+                  {workspace === "customer" && (
+                    <p className="beta-small">
+                      The demo uses fictional hosts and simulated sessions. It
+                      does not place real calls or charge you.
+                    </p>
+                  )}
                   <p className="beta-small">
                     Your sign-in provider also handles account recovery.
                     Participation requirements are listed in the{" "}
@@ -398,9 +443,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     explore the interactive demo while this workspace is
                     prepared.
                   </p>
-                  <Link className="beta-primary" href="/">
+                  <a className="beta-primary" href={publicDemoUrl}>
                     Explore the demo
-                  </Link>
+                  </a>
                 </>
               )}
             </div>
@@ -539,7 +584,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
           <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
           <a href="tel:+12342829936">234-282-9936</a>
         </span>
-        <Link href="/">Interactive demo</Link>
+        <a href={publicDemoUrl}>Interactive demo</a>
         <a href="https://gauravkudeshia.github.io/human-connection/pricing.html">Pricing preview</a>
         {workspace === "customer" && <Link href="/become-a-host">Become a host</Link>}
         <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html">Terms draft</a>
@@ -556,7 +601,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     </div>
   );
 }
-function CustomerChoice({
+export function CustomerChoice({
   api,
   run,
   me,
@@ -603,6 +648,7 @@ function CustomerChoice({
   const [suggestion, setSuggestion] = useState(null);
   const [suggestionNotice, setSuggestionNotice] = useState("");
   const choicesRef = useRef(null);
+  const formatRef = useRef(null);
   const previousExperience = useRef(preferences.experience);
   const searchVersion = useRef(0);
   const suggestionVersion = useRef(0);
@@ -615,7 +661,18 @@ function CustomerChoice({
   const selectedLanguage = languages?.find(
     ({ tag }) => tag === preferredLanguage,
   );
+  const noLanguageSupply = !loadingLanguages && !languageError && languages?.length === 0;
+  const alternateFormat = preferences.format === "video" ? "audio" : "video";
   const canMatchLanguage = selectedLanguage?.availableNow === true;
+  const languagePrompt = noLanguageSupply ? "No languages available" : "Choose a language";
+  let languageStatus = languageError;
+  if (loadingLanguages) {
+    languageStatus = "Checking which languages hosts offer…";
+  } else if (noLanguageSupply) {
+    languageStatus = `No approved hosts list a language for this ${preferences.format} experience. Try a different format or experience.`;
+  } else if (!languageError && selectedLanguage && !canMatchLanguage) {
+    languageStatus = "Hosts who speak this language are unavailable right now.";
+  }
   const eligible = me.eligible === true || eligibility?.eligible === true;
   const canBrowse =
     eligible &&
@@ -903,6 +960,7 @@ function CustomerChoice({
             <label>
               Format
               <select
+                ref={formatRef}
                 value={preferences.format}
                 onChange={(event) =>
                   change({ ...preferences, format: event.target.value })
@@ -924,7 +982,7 @@ function CustomerChoice({
                 }}
               >
                 <option value="" disabled>
-                  {loadingLanguages ? "Checking languages…" : "Choose a language"}
+                  {loadingLanguages ? "Checking languages…" : languagePrompt}
                 </option>
                 {languages?.map(({ tag, label, availableNow }) => (
                   <option key={tag} value={tag}>
@@ -940,19 +998,26 @@ function CustomerChoice({
             and shared prompts are in English.
           </p>
           <div id="beta-language-status" className="beta-small" role="status">
-            {languageError ||
-              (languages?.length === 0
-                ? "Approved hosts haven’t listed a language for these choices yet."
-                : selectedLanguage && !canMatchLanguage
-                  ? "Hosts who speak this language are unavailable right now."
-                  : "")}
+            {languageStatus}
           </div>
+          {noLanguageSupply && (
+            <button
+              type="button"
+              className="beta-secondary"
+              onClick={() => {
+                formatRef.current?.focus();
+                change({ ...preferences, format: alternateFormat });
+              }}
+            >
+              Try {alternateFormat}
+            </button>
+          )}
         </form>
         <div className="beta-card beta-choice-summary">
           <h2>Your session details</h2>
           <p>
             {walletSimulation && "Up to "}{preferences.duration} minutes · {human(preferences.format)} ·{" "}
-            {selectedLanguage?.label || "Choose a language"}
+            {selectedLanguage?.label || languagePrompt}
           </p>
           <p className="beta-small">
             {selectedStyle?.name ?? "Conversation style is optional."}

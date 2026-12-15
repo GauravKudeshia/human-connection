@@ -4,6 +4,7 @@ import "../beta/beta.css";
 export const metadata = {
   title: "Become a host · Stay a Sec",
   description: "Share a story, lead a quick game, or host a relaxed conversation through Stay a Sec.",
+  robots: { index: false, follow: false },
 };
 
 export default function BecomeAHostPage() {

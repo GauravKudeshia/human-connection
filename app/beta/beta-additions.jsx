@@ -7,10 +7,12 @@ import { human, money } from "./beta-api.mjs";
 export function VisitConsent({ request = fetch, onChange }) {
   const [enabled, setEnabled] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
   async function change(next) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const response = await request("/api/marketplace/visitor", {
         method: "POST",
@@ -29,6 +31,7 @@ export function VisitConsent({ request = fetch, onChange }) {
         );
       setEnabled(next);
       onChange(next);
+      if (!next) setNotice("Any visit data associated with this browser’s current visit token has been erased.");
     } catch (issue) {
       setError(issue.message);
     } finally {
@@ -48,9 +51,14 @@ export function VisitConsent({ request = fetch, onChange }) {
       </label>
       <p className="beta-small">
         Off by default. A random visit token lasts up to 24 hours; records
-        expire after 31 days. It is not linked to your account. Uncheck to erase
-        this visit.
+        expire after 31 days. It is not linked to your account. Uncheck or use
+        Erase this visit to remove data associated with the current visit token,
+        including after reloading the page.
       </p>
+      <button type="button" className="beta-text" disabled={busy} onClick={() => change(false)}>
+        Erase this visit
+      </button>
+      {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   );

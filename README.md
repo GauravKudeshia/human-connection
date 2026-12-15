@@ -1,5 +1,7 @@
 # Stay a Sec
 
+Latest engineering result: [December 15 production preparation](docs/PRODUCTION-PREPARATION-2026-12-15.md). **333 tests, both builds, lint, types, browser/accessibility checks, 20 local migrations and the compiled release smoke checks pass.** This adds protected service health, durable maintenance evidence, release validation and identity-provider recovery. Cloudflare deployment remains blocked on renewed account access. Live payments, payouts, hosted acceptance and operating coverage remain unfinished.
+
 Stay a Sec helps people choose a short activity for the moment: **Make Me Laugh**, **Hear Me Out** or **Distract Me**. The public GitHub Pages site is a free fictional demo; the separate signed-in application is a controlled staging simulator, not a live paid service.
 
 [Open the public interactive demo](https://gauravkudeshia.github.io/human-connection/). It uses fictional hosts, simulated payments and simulated rooms. It needs no account or payment card. Its role previews never grant access to the staging database.
@@ -9,7 +11,7 @@ Stay a Sec helps people choose a short activity for the moment: **Make Me Laugh*
 
 [Open the publicly reachable staging application](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta). The page is open to visitors; host applications and account features require Auth0 sign-in. Host application details are stored in the staging D1 database and submitted photos/introduction clips use a private R2 bucket. Wallet funds and calls remain simulated. This is not a live production marketplace. See the [December 3 refund release](docs/STAGING-REFUND-RELEASE-2026-12-03.md), [production readiness checklist](docs/PRODUCTION-READINESS-CHECKLIST.md), and [December 4 production build audit](docs/PRODUCTION-BUILD-AUDIT-2026-12-04.md) for verification limits and launch gates.
 
-Read the [Master Prompt compliance record](docs/MASTER-PROMPT-COMPLIANCE.md) for current capability status and the [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) for the limits of verification. Older V1.3 and November 14 records are historical snapshots.
+Read the [full prompt compliance audit](docs/AUTONOMOUS-PROMPT-COMPLIANCE-2026-12-14.md) for current capability status and the [QA evidence](docs/QA-AND-TEST-EVIDENCE.md) for verification limits. The [earlier Master Prompt record](docs/MASTER-PROMPT-COMPLIANCE.md), V1.3 and November 14 records are historical snapshots.
 
 The [V3 pricing and wallet review](docs/WALLET-V3.md) describes the isolated simulator, including configuration, immutable pricing, refund policy, verified review milestones, and known limits. [Provider approval gates](docs/WALLET-PROVIDER-GATES.md) cover the separate real-money decision.
 
@@ -28,6 +30,8 @@ npm run build:pages
 `npm run preview:pages` serves the standalone demo at `http://127.0.0.1:4195`. `docs/index.html` also opens directly in a current browser. `npm run dev -- --host 127.0.0.1 --port 4212` serves the existing Worker application. `/beta` opens the connected staging interface and explains when account configuration is unavailable.
 
 The automated tests use transactional SQLite behind the D1 statement interface, local identity fixtures and injected provider responses. They exercise real application services and HTTP Request/Response routing. They do not contact provider accounts or establish actual calls.
+
+Run `npm exec -- playwright install chromium`, then `BROWSER_CHANNEL=chromium npm run test:browser` for the isolated demo, beta recovery and staff queue checks. Chrome is the local default; set `BROWSER_CHANNEL` to use the installed Playwright browser. The runner starts and stops its own local server. The same scripts run in read-only CI with pinned Playwright/axe development dependencies. See the [current verification record](docs/PRODUCTION-PREPARATION-2026-12-15.md#verification-record) for coverage and limits.
 
 ## Configure the separate marketplace
 
@@ -64,6 +68,9 @@ A hosted staging environment needs a reviewed copy of the example configuration,
 
 ## Engineering records
 
+- [December 15 production preparation](docs/PRODUCTION-PREPARATION-2026-12-15.md) — release checks, operational health, 333 tests, 20 migrations and explicit launch blockers
+
+- [December 14 comprehensive audit and fixes](docs/APPLICATION-AUDIT-2026-12-14.md) — current local acceptance criteria, 314 tests, browser results, research and launch blockers
 - [Current gap audit](docs/RESEARCH-IMPLEMENTATION-GAP-AUDIT.md) and [Master Prompt compliance](docs/MASTER-PROMPT-COMPLIANCE.md)
 - [Architecture](docs/PRODUCTION-ARCHITECTURE.md), [roadmap](docs/IMPLEMENTATION-ROADMAP.md), [readiness](docs/PRODUCTION-READINESS-CHECKLIST.md)
 - [Security](docs/SECURITY-THREAT-MODEL.md), [provider decisions](docs/PROVIDER-INTEGRATION-DECISIONS.md), [operations](docs/BETA-OPERATIONS-RUNBOOK.md)

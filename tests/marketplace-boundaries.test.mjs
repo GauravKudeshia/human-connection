@@ -99,6 +99,63 @@ test("router quota, JSON validation, same-origin policy and logs preserve privat
     429,
   );
 });
+test("the finance refund queue puts unresolved cases first and pages through historical cases", async (t) => {
+  const f = await marketplaceFixture();
+  t.after(() => f.db.close());
+  const finance = await f.user("finance-reviewer", ["finance"], true);
+  const financeWithoutMfa = await f.user("finance-no-mfa", ["finance"]);
+  const booking = (
+    await f.act(f.customer, "reserve", { ...f.choice, hostId: f.hosts[0].id })
+  ).booking;
+  const { sqlite } = f.db;
+  sqlite.prepare(`
+    WITH RECURSIVE sample(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM sample WHERE n<102)
+    INSERT INTO mp_bookings(id,customer_id,host_id,request_key,fingerprint,experience,duration,
+      format,language,quote,amount_cents,currency,status,expires_at,created_at,updated_at)
+    SELECT printf('refund-case-%03d',n),b.customer_id,b.host_id,printf('refund-case-%03d',n),
+      b.fingerprint,b.experience,b.duration,b.format,b.language,b.quote,b.amount_cents,b.currency,
+      'COMPLETED',b.expires_at,b.created_at,b.updated_at
+    FROM sample CROSS JOIN mp_bookings b WHERE b.id=?
+  `).run(booking.id);
+  sqlite.exec(`
+    INSERT INTO mp_payments(id,booking_id,provider_id,status,amount_cents,currency,created_at,updated_at)
+    SELECT id,id,'pi_'||id,'CAPTURED',amount_cents,currency,created_at,updated_at
+    FROM mp_bookings WHERE id LIKE 'refund-case-%';
+    INSERT INTO mp_refunds(id,booking_id,payment_id,reason,status,created_at,updated_at)
+    SELECT id,booking_id,id,'Fixture refund',
+      CASE id WHEN 'refund-case-101' THEN 'OPEN' WHEN 'refund-case-102' THEN 'APPROVED' ELSE 'REJECTED' END,
+      CASE WHEN id>='refund-case-101' THEN created_at+1000 ELSE created_at END,updated_at
+    FROM mp_payments;
+  `);
+  const read = (actor, page) => {
+    const handle = createMarketplaceHttp({
+      contextFor: async () => ({ db: f.db, service: f.service, actor, config: {}, clock: f.clock }),
+      logger: () => {},
+      clock: f.clock,
+    });
+    const query = new URLSearchParams({ resource: "refunds" });
+    if (page !== undefined) query.set("page", page);
+    return handle(new Request(`${origin}/api/marketplace?${query}`));
+  };
+  const first = await read(finance);
+  assert.equal(first.status, 200);
+  const { data: firstPage } = await first.json();
+  assert.deepEqual(firstPage.slice(0, 2).map(({ id, status }) => [id, status]), [
+    ["refund-case-101", "OPEN"],
+    ["refund-case-102", "APPROVED"],
+  ]);
+  assert.equal(firstPage.length, 100);
+  const second = await read(finance, "1");
+  assert.equal(second.status, 200);
+  const { data: secondPage } = await second.json();
+  assert.deepEqual(secondPage.map(({ id }) => id), ["refund-case-098", "refund-case-099", "refund-case-100"]);
+  assert.equal(new Set([...firstPage, ...secondPage].map(({ id }) => id)).size, 103);
+  assert.equal((await read(finance, "-1")).status, 400);
+  assert.equal((await read(finance, "1.5")).status, 400);
+  assert.equal((await read(finance, "10001")).status, 400);
+  assert.equal((await read(financeWithoutMfa)).status, 403);
+  assert.equal((await read(f.customer)).status, 403);
+});
 test("style recommendations read only the signed-in guest’s completed sessions for the chosen experience", async (t) => {
   const f = await marketplaceFixture();
   t.after(() => f.db.close());

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { publicDemoUrl } from "../../../lib/public-demo.mjs";
 
 const storageKey = "hc-staging-guest-scope";
 const reportStorageKey = "hc-staging-guest-report-scope";
@@ -308,7 +308,7 @@ export default function GuestPreview({ fetcher = fetch }) {
             Leave guest preview
           </button>
         ) : (
-          <Link href="/">Explore Stay a Sec</Link>
+          <a href={publicDemoUrl} referrerPolicy="no-referrer">Explore Stay a Sec</a>
         )}
       </section>
     </main>

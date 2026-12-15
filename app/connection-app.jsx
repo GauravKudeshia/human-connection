@@ -73,6 +73,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
   const lock = useRef(false),
     offset = useRef(0),
     requestVersion = useRef(0),
+    previousView = useRef(view),
     main = useRef(null);
   const adopt = useCallback((data) => {
     setS(data);
@@ -131,6 +132,8 @@ export default function ConnectionApp({ request = fetch } = {}) {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
     main.current?.focus();
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [view]);

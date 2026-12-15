@@ -75,5 +75,12 @@ async function handle(request: Request) {
     return marketplaceFailure(error);
   }
 }
-export const GET = handle;
-export const POST = handle;
+async function secureHandle(request: Request) {
+  const response = await handle(request);
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  return response;
+}
+export const GET = secureHandle;
+export const POST = secureHandle;

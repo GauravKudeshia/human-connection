@@ -1,5 +1,7 @@
 # Production readiness checklist
 
+Latest engineering review: **December 15, 2026**. [Production preparation](PRODUCTION-PREPARATION-2026-12-15.md) records 333 tests, browser/accessibility checks, 20 local migrations, compiled Worker smoke checks and scheduled maintenance evidence. The candidate packages successfully but requires renewed Cloudflare access and current secret-name verification before a staging release. These results do not satisfy the unchecked live-launch items below.
+
 Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
 
 ## Local engineering evidence
@@ -12,6 +14,8 @@ Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evid
 - [x] Implement durable operations, scoped safety/finance permissions, alerts, retention/holds and privacy receipts.
 - [x] Implement requested analytics definitions with genuine-record denominators and maturity/coverage limits.
 - [x] Run documented automated, build, local migration and one-engine responsive checks.
+- [x] Add MFA-protected operational diagnostics, bounded maintenance evidence, release preflight/smoke tools and automated browser/accessibility CI.
+- [x] Verify identity-provider outage recovery without creating sessions or allowing callback replay.
 
 ## Actual isolated staging verification
 

@@ -77,6 +77,8 @@ async function fixture() {
         "https://hc.example.test/api/marketplace/auth/login?" + query,
       ),
     );
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     const url = new URL(response.headers.get("location"));
     nonce = url.searchParams.get("nonce");
     challenge = url.searchParams.get("code_challenge");
@@ -97,6 +99,7 @@ async function fixture() {
     db,
     auth,
     config,
+    fetcher,
     login,
     callback,
     advance(ms) {
@@ -127,6 +130,7 @@ test("browser login uses PKCE and a single-use nonce, then issues an encrypted r
   t.after(() => f.db.close());
   const tx = await f.login(),
     response = await f.callback(tx);
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   const sessionCookie = response.headers
     .getSetCookie()
     .find((c) => c.startsWith("hc_beta_session="));
@@ -153,7 +157,8 @@ test("browser login uses PKCE and a single-use nonce, then issues an encrypted r
       headers: { Cookie: sessionCookie, Origin: "https://hc.example.test" },
     },
   );
-  await f.auth.logout(logout);
+  const signedOut = await f.auth.logout(logout);
+  assert.equal(signedOut.headers.get("referrer-policy"), "no-referrer");
   await assert.rejects(
     () => f.auth.identity(request),
     (e) => e.status === 401,
@@ -202,4 +207,53 @@ test("sign-out rejects a foreign origin and missing auth configuration fails clo
     () => auth.login(new Request("https://hc.example.test")),
     (e) => e.status === 503,
   );
+});
+
+test("identity discovery failures return a safe retryable error without creating a transaction", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const fetcher of [
+    async () => { throw Error("private upstream URL or credential"); },
+    async () => { throw new DOMException("Timed out", "TimeoutError"); },
+    async () => new Response("provider outage", { status: 503 }),
+    async () => new Response("invalid JSON"),
+    async () => Response.json(null),
+  ]) {
+    const auth = createBrowserAuth(f.db, f.config, { fetcher });
+    await assert.rejects(auth.login(new Request("https://hc.example.test/api/marketplace/auth/login")), error => {
+      assert.equal(error.status, 503);
+      assert.equal(error.code, "AUTH_UNAVAILABLE");
+      assert(!error.message.includes("private"));
+      return true;
+    });
+  }
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_auth_transactions").get().n, 0);
+});
+
+test("malformed identity metadata fails closed with a configuration error", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const request = new Request("https://hc.example.test/api/marketplace/auth/login");
+  const invalidIssuer = createBrowserAuth(f.db, { ...f.config, MARKETPLACE_AUTH_ISSUER: "invalid" });
+  await assert.rejects(invalidIssuer.login(request), { code: "AUTH_NOT_CONFIGURED", status: 503 });
+  const invalidEndpoint = createBrowserAuth(f.db, f.config, { fetcher: async () => Response.json({ issuer: f.config.MARKETPLACE_AUTH_ISSUER, authorization_endpoint: "invalid" }) });
+  await assert.rejects(invalidEndpoint.login(request), { code: "AUTH_NOT_CONFIGURED", status: 503 });
+});
+
+test("token provider outages create no session and consumed callbacks cannot be replayed", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const tokenResponse of [
+    async () => { throw Error("private upstream credentials"); },
+    async () => new Response("unavailable", { status: 503 }),
+    async () => new Response("rate limited", { status: 429 }),
+    async () => new Response("invalid JSON"),
+  ]) {
+    const tx = await f.login();
+    const auth = createBrowserAuth(f.db, f.config, { clock: () => start, fetcher: (url, options) => String(url).endsWith("/token") ? tokenResponse() : f.fetcher(url, options) });
+    const request = new Request("https://hc.example.test/api/marketplace/auth/callback?code=test-code&state=" + tx.state, { headers: { Cookie: tx.cookie } });
+    await assert.rejects(auth.callback(request), { code: "AUTH_UNAVAILABLE", status: 503 });
+    await assert.rejects(auth.callback(request), { code: "UNAUTHENTICATED", status: 401 });
+  }
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_auth_sessions").get().n, 0);
 });

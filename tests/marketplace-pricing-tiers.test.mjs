@@ -4,6 +4,7 @@ import { marketplaceFixture } from "./marketplace-fixture.mjs";
 import { createPricingTiers, currentHostRate, simulatedReviewStatistics } from "../lib/marketplace/pricing-tiers.mjs";
 import { reviewStatistics } from "../lib/marketplace/reviews.mjs";
 import { walletQuoteFor } from "../lib/marketplace/pricing.mjs";
+import { readMarketplace } from "../lib/marketplace/http-handlers.mjs";
 
 async function setup(t, { hostCount = 1, ...options } = {}) {
   const f = await marketplaceFixture({ hostCount });
@@ -85,6 +86,89 @@ function reverse(f, id) {
      FROM mp_wallet_calls WHERE booking_id=?`,
   ).bind("reverse-" + id, f.admin.id, "reverse-" + id, f.clock(), id).run();
 }
+
+test("discovery reads host details in a fixed number of queries and preserves profile visibility", async (t) => {
+  const f = await marketplaceFixture({ hostCount: 12, walletSimulation: true });
+  t.after(() => f.db.close());
+  const [host, blocked, unrated] = f.hosts;
+  const firstHost = { ...f, host };
+  const [walletBooking] = seed(firstHost, 1, { ratingFor: () => 3, comfortFor: () => 4 });
+  const legacyBookings = seed(firstHost, 5, { offset: 1, wallet: false });
+  const setReview = f.db.sqlite.prepare(
+    "UPDATE mp_review_details SET review_text=?,publication_status=? WHERE booking_id=?",
+  );
+  for (const [index, id] of legacyBookings.entries()) {
+    setReview.run(`Legacy review ${index}`, index === 4 ? "PENDING" : "APPROVED", id);
+  }
+  const [blockedBooking] = seed({ ...f, host: blocked }, 1, { offset: 6, wallet: false });
+  setReview.run("Blocked host review", "APPROVED", blockedBooking);
+  await f.act(f.customer, "block", { userId: blocked.id });
+  f.db.sqlite.prepare("UPDATE mp_reviews SET private_feedback=? WHERE booking_id=?")
+    .run("Private wallet note", walletBooking);
+  const rate = f.db.sqlite.prepare(`INSERT INTO mp_simulated_host_rates(
+    id,host_id,tier,rate_cents,actor_id,request_key,action,effective_at)
+    VALUES(?,?,'ELITE',?,?,?,'ELITE_RATE',?)`);
+  rate.run("earlier-rate", host.id, 42, host.id, "old", f.clock());
+  rate.run("current-rate", host.id, 47, host.id, "new", f.clock());
+  f.db.sqlite.prepare("UPDATE mp_certifications SET expires_at=? WHERE host_id=? AND experience='hear'")
+    .run(f.clock() - 1, host.id);
+  const photo = f.db.sqlite.prepare(`INSERT INTO mp_profile_photos(
+    id,host_id,object_key,content_type,byte_length,alt_text,consent_at,status,
+    created_at,updated_at,request_key,fingerprint)
+    VALUES(?,?,?,'image/png',100,?,?,?,0,?,?,'fixture')`);
+  photo.run("old-photo", host.id, "old-photo", "Older portrait", 1, "APPROVED", 1, "old");
+  photo.run("approved-photo", host.id, "approved-photo", "Latest portrait", 1, "APPROVED", 2, "new");
+  photo.run("pending-photo", host.id, "pending-photo", "Unreviewed portrait", 1, "PENDING", 3, "pending");
+  const intro = f.db.sqlite.prepare(`INSERT INTO mp_intro_media(
+    id,host_id,object_key,content_type,byte_length,checksum,transcript,consent_at,duration_seconds,
+    status,request_key,fingerprint,created_at,updated_at)
+    VALUES(?,?,?,'video/mp4',100,'fixture',?,1,15,?,?,'fixture',?,0)`);
+  intro.run("old-intro", host.id, "old-intro", "Older introduction", "APPROVED", "old", 1);
+  intro.run("approved-intro", host.id, "approved-intro", "Latest introduction", "APPROVED", "new", 2);
+  intro.run("pending-intro", host.id, "pending-intro", "Unreviewed introduction", "PENDING", "pending", 3);
+
+  const prepare = f.db.prepare;
+  let queries = 0;
+  f.db.prepare = (...args) => {
+    queries++;
+    return prepare(...args);
+  };
+  const context = {
+    db: f.db, actor: f.customer, service: f.service, clock: f.clock,
+    config: { MARKETPLACE_MODE: "staging", MARKETPLACE_WALLET_SIMULATION: "true" },
+  };
+  const single = await readMarketplace(context, "hosts", null, { ...f.choice, hostId: host.id });
+  const singleQueries = queries;
+  queries = 0;
+  const profiles = await readMarketplace(context, "hosts", null, f.choice);
+  assert.equal(profiles.length, 11);
+  assert(queries <= 14, `Discovery issued ${queries} database queries for 11 profiles`);
+  assert.equal(queries, singleQueries);
+  t.diagnostic(`Discovery used ${queries} database queries for both one and eleven profiles.`);
+  assert(!profiles.some((profile) => profile.user_id === blocked.id));
+  assert(!JSON.stringify(profiles).includes("Private wallet note"));
+  assert(!JSON.stringify(profiles).includes("Blocked host review"));
+  const rated = profiles.find((profile) => profile.user_id === host.id);
+  assert.deepEqual(rated, single[0]);
+  assert.equal(rated.rateCents, 47);
+  assert.equal(rated.pricingTier, "ELITE");
+  assert.equal(rated.simulatedRatings.eligibleReviews, 1);
+  assert.equal(rated.simulatedRatings.averageRating, 3.5);
+  assert.equal(rated.statistics.delivered, 5);
+  assert.equal(rated.statistics.averageRating, 5);
+  assert.deepEqual(rated.writtenReviews, ["Legacy review 0", "Legacy review 1", "Legacy review 2"]);
+  assert.deepEqual(rated.photo, { id: "approved-photo", alt_text: "Latest portrait" });
+  assert.equal(rated.intro.id, "approved-intro");
+  assert.equal(rated.intro.transcript, "Latest introduction");
+  assert(rated.repeatGuest);
+  assert.deepEqual(rated.certifications.map(({ experience }) => experience).sort(), ["distract", "laugh"]);
+  const starter = profiles.find((profile) => profile.user_id === unrated.id);
+  assert.equal(starter.rateCents, 29);
+  assert.equal(starter.simulatedRatings.averageRating, null);
+  assert.equal(starter.statistics.ratings, 0);
+  assert.deepEqual(starter.writtenReviews, []);
+  assert.equal(starter.repeatGuest, false);
+});
 
 test("Established needs 400 meaningful reviews and an independent administrative approval", async (t) => {
   const f = await setup(t);

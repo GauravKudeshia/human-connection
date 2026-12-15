@@ -28,6 +28,9 @@ export { useResource } from "./beta-resource";
 
 export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
   const available = me.hostAvailable === true;
+  const isHost = me.roles.includes("host");
+  const [applicationRetry, setApplicationRetry] = useState(0);
+  const applicationRevision = `${revision}:${applicationRetry}`;
   const {
     data: application,
     loading: applicationLoading,
@@ -36,27 +39,35 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
     api,
     "application",
     null,
-    revision,
+    applicationRevision,
   );
+  const approved = isHost && application?.status === "APPROVED";
+  const canApply =
+    !application || ["DRAFT", "REJECTED"].includes(application.status);
   const {
     data: bookings,
     error: bookingsError,
     loading: bookingsLoading,
   } = useResource(
     api,
-    "bookings",
+    isHost ? "bookings" : null,
     null,
     revision,
     undefined,
     available ? 4000 : 8000,
   );
-  const { data: intros } = useResource(api, "my-intros", null, revision);
-  const { data: earnings } = useResource(api, "host-earnings", null, revision);
+  const { data: intros, error: introReadError } = useResource(
+    api,
+    application ? "my-intros" : null,
+    null,
+    revision,
+  );
+  const { data: earnings } = useResource(api, isHost ? "host-earnings" : null, null, revision);
   const {
     data: draft,
     error: draftError,
     loading: draftLoading,
-  } = useResource(api, "host-draft", null, revision);
+  } = useResource(api, canApply ? "host-draft" : null, null, applicationRevision);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [uploadNotice, setUploadNotice] = useState("");
@@ -64,10 +75,7 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
   const [consent, setConsent] = useState(false);
   const introSubmission = useRef(null);
   const [appeal, setAppeal] = useState("");
-  const isHost = me.roles.includes("host");
-  const approved = isHost && application?.status === "APPROVED";
-  const canApply =
-    !application || ["DRAFT", "REJECTED"].includes(application.status);
+  const applicationError = error || (canApply && draftError);
   const hostBookings = bookings?.filter((booking) => booking.host_id === me.id) || [];
   const openBookings = hostBookings.filter((booking) =>
     hostOpenStates.has(booking.status),
@@ -162,10 +170,17 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
           experience review are required before paid bookings.
         </p>
       )}
-      {error && (
-        <p className="beta-alert" role="alert">
-          {error}
-        </p>
+      {applicationError && (
+        <div className="beta-alert">
+          <p role="alert">Could not load your application. {applicationError}</p>
+          <button
+            type="button"
+            className="beta-secondary"
+            onClick={() => setApplicationRetry((attempt) => attempt + 1)}
+          >
+            Retry application lookup
+          </button>
+        </div>
       )}
       {approved && (
         <section className="beta-card">
@@ -278,11 +293,6 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
       {canApply && (applicationLoading || draftLoading) && (
         <p role="status">Loading your application…</p>
       )}
-      {canApply && draftError && (
-        <p className="beta-alert" role="alert">
-          {draftError}
-        </p>
-      )}
       {canApply && (
         <HostApplicationEntry
           walletSimulation={me.walletSimulation}
@@ -305,6 +315,11 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
           {intros?.[0] && (
             <p className="beta-status">
               Introduction · {human(intros[0].status)}
+            </p>
+          )}
+          {introReadError && (
+            <p className="beta-alert" role="alert">
+              Could not refresh introduction status. {introReadError}
             </p>
           )}
           <form onSubmit={upload}>
@@ -1043,6 +1058,7 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
       ["privacy", "Privacy requests"],
       ["booking-oversight", "Bookings"],
       ["availability", "Host availability"],
+      ["release-readiness", "Service health"],
     );
   if (walletSimulation && roles.some((role) => ["finance", "admin"].includes(role)))
     tabs.push(["wallet-finance", "Wallet accounting"]);
@@ -1064,9 +1080,13 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
   const isWrittenReview =
     resource === "review-moderation" || resource === "review-published";
   const isPricingQueue = ["pricing-applications", "pricing-appeals"].includes(resource);
-  const isPaged = isSafety || isWrittenReview || isPricingQueue;
+  const workQueueLabel = {
+    refunds: "refunds", applications: "applications", privacy: "privacy requests",
+    accounts: "accounts", "booking-oversight": "bookings", availability: "hosts",
+  }[resource];
+  const isPaged = isSafety || isWrittenReview || isPricingQueue || Boolean(workQueueLabel);
   const pageSize = resource === "pricing-applications" ? 10 : resource === "pricing-appeals" ? 50 : 100;
-  const pageItemLabel = isSafety ? "cases" : isPricingQueue ? "pricing records" : "reviews";
+  const pageItemLabel = workQueueLabel || (isSafety ? "cases" : isPricingQueue ? "pricing records" : "reviews");
   const { data, error, loading } = useResource(
     api,
     resource || "me",
@@ -1108,7 +1128,7 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
             onClick={() =>
               location.assign(
                 new URL(
-                  "/api/marketplace/auth/login?step_up=1",
+                  "/api/marketplace/auth/login?workspace=staff&step_up=1",
                   location.origin,
                 ).href,
               )
@@ -1183,6 +1203,7 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
         </p>
       )}
       {resource === "analytics" && data && <AnalyticsSummary data={data} />}
+      {resource === "release-readiness" && data && <ServiceHealth data={data} />}
       {resource === "wallet-finance" && data && <WalletFinance data={data} run={run} busy={busy} />}
       {resource === "transfers" && data && (
         <TransferWorkspace data={data} run={run} busy={busy} />
@@ -1248,6 +1269,25 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
           </button>
         </div>
       )}
+    </section>
+  );
+}
+function ServiceHealth({ data }) {
+  return (
+    <section aria-label="Service health checks">
+      <h2>Release and operations checks</h2>
+      <p className="beta-alert">Live launch is not enabled. Configured integrations still require hosted verification.</p>
+      {data.checks.map(check => (
+        <article className="beta-card" key={check.id}>
+          <h3>{check.label}</h3>
+          <p><strong>{human(check.status)}</strong></p>
+          <p>{check.detail}</p>
+        </article>
+      ))}
+      <p className="beta-small">
+        Last successful maintenance: {data.maintenance.lastSuccessAt ? new Date(data.maintenance.lastSuccessAt).toLocaleString() : "No successful run recorded"}
+      </p>
+      {data.maintenance.failedTasks.length > 0 && <p role="alert">Tasks needing attention: {data.maintenance.failedTasks.map(human).join(", ")}</p>}
     </section>
   );
 }

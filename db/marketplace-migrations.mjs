@@ -18,4 +18,5 @@ export const marketplaceMigrations = Object.freeze([
   "marketplace-pricing-tiers.sql",
   "marketplace-wallet-guests.sql",
   "marketplace-wallet-guarantees.sql",
+  "marketplace-maintenance.sql",
 ]);
