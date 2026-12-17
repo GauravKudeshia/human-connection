@@ -40,6 +40,8 @@ Executed using official Node 24.24.0 and the locked dependencies in a disposable
 
 The earlier prototype HTTP lifecycle passed on December 14; that separate historical result is not counted as a fresh December 15 run. Browser fixtures use fictional identities and local databases, not hosted staff accounts. Provider login completion, charges, payouts, actual calls, media devices and hosted recovery remain unverified.
 
+The first GitHub CI run passed installation, dependency audit, all tests, lint, types and both builds. Browser startup failed because the moving `ubuntu-latest` runner used Ubuntu 26.04 and denied the downloaded Chromium binary a sandbox. CI now selects Ubuntu 24.04 and its installed Google Chrome, keeping `chromiumSandbox: true` and the existing security policy. The subsequent run must pass before claiming hosted CI completion. [Runner software inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md).
+
 Local evidence is stored outside the repository in `../stay-a-sec-production-readiness-2026-12-15/`, with a SHA-256 manifest. It excludes credentials, auth cookies, raw provider messages and account configuration values.
 
 ## Deployment state and next procedure
