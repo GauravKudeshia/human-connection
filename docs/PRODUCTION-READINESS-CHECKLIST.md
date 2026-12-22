@@ -1,6 +1,6 @@
 # Production readiness checklist
 
-Latest engineering review: **December 15, 2026**. [Production preparation](PRODUCTION-PREPARATION-2026-12-15.md) records 333 tests, browser/accessibility checks, 20 local migrations, compiled Worker smoke checks and scheduled maintenance evidence. The candidate packages successfully but requires renewed Cloudflare access and current secret-name verification before a staging release. These results do not satisfy the unchecked live-launch items below.
+The [December 22 staging release](STAGING-RELEASE-2026-12-22.md) passed local and GitHub checks. Cloudflare serves the reviewed revision. Hosted sign-in was checked through the Auth0 form. The unchecked live-launch items below remain open.
 
 Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
 
@@ -21,13 +21,16 @@ Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evid
 
 On December 7, the staging deployment record showed version `79787ae6-008a-4fad-8c1c-144a18d98366` receiving 100% of traffic. A browser review confirmed that `/beta` labels the wallet and calls as simulated and that `/become-a-host` says applications are for testing only, with no live profile or paid role. The generic `/beta/guest` route reported that an updated invitation link is required. The public Pages site continues to present fictional hosts and no real charges. This review did not sign into Auth0 or inspect secret values, test provider transactions, or verify physical devices. The staging Worker uses separate marketplace D1 and private R2 resources; the checked-in example and generated build config are not production settings.
 
-- [ ] Reverify the current staging Worker, D1/R2 bindings, secret names, access controls and owner; provision a separate production environment only after the service and provider model are approved.
+- [x] Check the active staging version, D1/R2 bindings, encrypted secret names, anonymous denials and simulation settings.
+- [ ] Confirm operator ownership and full role access. Provision a separate production environment after approval of the operating and provider model.
 - [ ] Exercise independent managed customer/host/reviewer/safety/finance accounts, verified email, recovery, sign-out, suspension, MFA and JWKS rotation.
-- [ ] Verify all ordered marketplace migrations are present, then run hosted multi-client contention, load and object-access checks.
+- [x] Match the remote staging schema to all 20 canonical migrations.
+- [ ] Run hosted multi-client contention, load and object-access checks.
 - [ ] Exercise actual Stripe sandbox checkout/callbacks, cumulative partial/full refunds, tips, fees, disputes and account transfer reconciliation.
 - [ ] Establish two actual authenticated browsers in a Daily private room; verify permissions, audio/video, reconnection, ending, report/block and activity synchronization.
 - [ ] Verify actual private media moderation/access, upload failure cleanup and bucket protections. The R2 bucket must remain private; only reviewed profile assets may be displayed through authorized application routes with host consent.
-- [ ] Configure schedule and authorized sandbox notification delivery; prove alert receipt, retry cutoff, role routing and incident ownership.
+- [x] Deploy the staging minute schedule and confirm a successful run in D1.
+- [ ] Configure authorized sandbox notification delivery and prove alert receipt, retry cutoff, role routing and incident ownership.
 - [ ] Export/restore a separate hosted database and exercise provider reconciliation after recovery.
 - [ ] Complete physical-device, independent-browser-engine, specialist accessibility and deployed security review.
 

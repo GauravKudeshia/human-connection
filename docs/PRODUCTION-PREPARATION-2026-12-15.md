@@ -1,6 +1,6 @@
 # Stay a Sec — production preparation
 
-December 15, 2026. This is the current engineering release record; the [full prompt audit](AUTONOMOUS-PROMPT-COMPLIANCE-2026-12-14.md) retains the wider product assessment.
+This is the December 15, 2026 preparation record. The [December 22 deployment report](STAGING-RELEASE-2026-12-22.md) supersedes the access, migration, CI and release status below. The [full prompt audit](AUTONOMOUS-PROMPT-COMPLIANCE-2026-12-14.md) retains the wider product assessment.
 
 **Result: the staging release candidate passes its local engineering checks. A live paid launch is not ready.** The application still lacks an approved live payment/wallet/payout integration, actual provider acceptance evidence and operating coverage. Public Pages is a fictional demo. The signed-in application is an isolated staging simulator. No flag changes those limits.
 

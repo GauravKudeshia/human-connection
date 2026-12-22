@@ -1,6 +1,6 @@
 # Stay a Sec
 
-Latest engineering result: [December 15 production preparation](docs/PRODUCTION-PREPARATION-2026-12-15.md). **333 tests, both builds, lint, types, browser/accessibility checks, 20 local migrations and the compiled release smoke checks pass.** This adds protected service health, durable maintenance evidence, release validation and identity-provider recovery. Cloudflare deployment remains blocked on renewed account access. Live payments, payouts, hosted acceptance and operating coverage remain unfinished.
+[December 22 staging release](docs/STAGING-RELEASE-2026-12-22.md) · **Deployed to Cloudflare.** Open [the account workspace](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta) for Auth0 sign-in. The old sign-in bookmark now opens the [public demo](https://gauravkudeshia.github.io/human-connection/). All 333 automated tests, ten hosted release checks and nine additional access and health checks passed. Real payment processing, bank payouts, provider acceptance and operating coverage remain open.
 
 Stay a Sec helps people choose a short activity for the moment: **Make Me Laugh**, **Hear Me Out** or **Distract Me**. The public GitHub Pages site is a free fictional demo; the separate signed-in application is a controlled staging simulator, not a live paid service.
 

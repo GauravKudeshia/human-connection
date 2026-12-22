@@ -1,5 +1,9 @@
 # QA and test evidence
 
+## December 22, 2026 — hosted staging verification
+
+The [deployment report](STAGING-RELEASE-2026-12-22.md) records the active release, D1 schema comparison, 333 tests, 10 hosted release checks, 9 additional privacy and method checks, and browser evidence for customer and host sign-in. Both journeys reached the Auth0 form. Full account and provider acceptance remains open. Earlier access and packaging results below are historical.
+
 ## December 15, 2026 — release and operations verification
 
 The [production preparation record](PRODUCTION-PREPARATION-2026-12-15.md) records **333 passing tests**, clean lint/types, both builds, zero reported dependency vulnerabilities, all 20 migrations in disposable local D1, ten compiled release smoke checks and a successful recorded scheduled run. Browser checks and automated axe checks passed for the documented demo, recovery, staff queue and service-health states. The staging packaging dry-run passed; target preflight deliberately fails until current encrypted-secret names can be verified. Cloudflare access renewal and hosted acceptance remain open; no new deployment is claimed.
