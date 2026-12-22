@@ -6,7 +6,8 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4195/';
 const shots = process.env.BROWSER_SCREENSHOTS;
 if (shots) await mkdir(shots, {recursive: true});
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', chromiumSandbox: true, timeout: 15000 });
+// Allow the same cold-start window as the account and staff suites on CI.
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', chromiumSandbox: true });
 try {
   for (const [width, height] of [[1440,900],[390,844],[320,700]]) {
     const context = await browser.newContext({viewport:{width,height},isMobile:width<500,hasTouch:width<500});
