@@ -17,6 +17,7 @@ import { createBetaApi, human, money } from "./beta-api.mjs";
 import { HostWorkspace, OperationsWorkspace, useResource } from "./beta-panels";
 import { Enrollment, InvitationManager } from "./beta-access";
 import BetaSession from "./beta-session";
+import { ConversationSample, CustomerWelcome } from "./beta-conversation";
 import BetaHostDiscovery from "./beta-discovery";
 import { ScheduledReservations } from "./beta-schedule";
 import { WalletClosureNotice, WalletWorkspace } from "./beta-wallet";
@@ -229,6 +230,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const accessFailed = accessError && (!session || session.authenticated);
   const staffAccess = roles.some((role) => staffRoles.includes(role));
   const staffWorkspace = workspace === "staff";
+  const welcome = workspace === "customer" && !session?.authenticated && configured &&
+    session.publicConfig?.inviteOnly && session.publicConfig?.walletSimulation && !accessFailed;
   const signIn = "/api/marketplace/auth/login?workspace=" + workspace;
   if (staffWorkspace && signedIn && (!staffAccess || !me.staffStepUp))
     return (
@@ -328,7 +331,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             Sign out
           </button>
         )}
+        {welcome && <span className="intro-badge">Private beta · US only</span>}
       </header>
+      {!welcome && <>
       <p className="beta-notice">
         {me?.walletSimulation || session?.publicConfig?.walletSimulation ? "Staging simulator · Simulated wallet and calls" : "Staging workspace · Test payments only · Live host service is disabled"}
       </p>
@@ -336,6 +341,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         Controlled beta workspace · Live service availability depends on
         approved hosts and configured providers.
       </div>
+      </>}
       <main id="beta-main" tabIndex={-1} ref={main}>
         {error && (
           <div className="beta-alert" role="alert">
@@ -387,6 +393,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             <h1>Opening your space…</h1>
             <p>Your account and permissions are being checked.</p>
           </section>
+        ) : welcome ? (
+          <CustomerWelcome signIn={signIn}/>
         ) : !signedIn ? (
           <section className="beta-welcome">
             <div>
@@ -1022,6 +1030,12 @@ export function CustomerChoice({
             >
               Try {alternateFormat}
             </button>
+          )}
+          {walletSimulation && (noLanguageSupply || (selectedLanguage && !canMatchLanguage)) && (
+            <div className="intro-while-waiting">
+              <p>While you wait, try a sample on your own. No booking or wallet balance needed.</p>
+              <ConversationSample key={experience.id} experience={experience.id}/>
+            </div>
           )}
         </form>
         <div className="beta-card beta-choice-summary">

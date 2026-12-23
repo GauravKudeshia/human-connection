@@ -35,6 +35,90 @@ async function setup(t, initialTime = start) {
   return { ...f, read, post, rate, time: (time) => { now = time; } };
 }
 
+async function paired(t, experience = "laugh") {
+  const f = await setup(t);
+  const [host] = f.hosts;
+  const requested = await f.post(f.customer, "reserve", { ...f.choice, hostId: host.id, experience, style: null });
+  assert.equal(requested.status, 200, JSON.stringify(requested));
+  const id = requested.result.booking.id;
+  const act = (who, action, data = {}) => f.post(who,action,{bookingId:id,...data});
+  assert.equal((await act(host,"accept")).status,200);
+  assert.equal((await f.post(f.customer,"wallet-fund",{cents:1000})).status,200);
+  assert.equal((await act(f.customer,"wallet-start")).status,200);
+  for(const who of [host,f.customer]) assert.equal((await act(who,"wallet-presence",{connected:true})).status,200);
+  return { ...f, host, id, act, readCard: who=>f.read(who,"activity",{id}),
+    turn: (who,operation,revision,options={})=>act(who,"activity",{operation,revision,...options}) };
+}
+
+test("paired choices stay hidden until both participants pick, with no crossover between rounds",async t=>{
+  const {customer,other,host,readCard,turn,act,db}=await paired(t);
+  assert.equal((await turn(customer,"select",0,{activityId:"laugh-banter"})).status,200);
+  assert.equal((await turn(customer,"pick",1,{choice:"free text"})).status,400);
+  assert.equal((await turn(other,"pick",1,{choice:1})).status,404);
+  assert.equal((await turn(host,"pick",1,{choice:1})).status,200);
+  assert.deepEqual((await readCard(customer)).data.turn,{own:null,other:null});
+  assert.deepEqual((await readCard(host)).data.turn,{own:1,other:null});
+  assert.equal((await readCard(other)).status,404);
+  assert.equal((await turn(host,"pick",1,{choice:0})).status,409);
+  assert.equal((await turn(host,"pick",1,{choice:1})).status,200);
+  assert.equal((await turn(customer,"pick",1,{choice:0})).status,200);
+  assert.deepEqual((await readCard(customer)).data.turn,{own:0,other:1});
+  assert.deepEqual((await readCard(host)).data.turn,{own:1,other:0});
+  assert.equal((await turn(host,"advance",1)).status,200);
+  assert.equal((await turn(customer,"pick",1,{choice:0})).status,409);
+  assert.deepEqual((await readCard(host)).data.turn,{own:null,other:null});
+  const votes=await Promise.all([turn(host,"pick",2,{choice:0}),turn(customer,"pick",2,{choice:0})]);
+  assert.deepEqual(votes.map(v=>v.status),[200,200]);
+  assert.deepEqual((await readCard(customer)).data.turn,{own:0,other:0});
+  assert.equal((await turn(customer,"advance",2)).status,200);
+  assert.equal((await turn(host,"advance",3)).status,409);
+  assert.equal((await turn(host,"complete",3)).status,200);
+  assert.equal((await turn(host,"pick",4,{choice:1})).status,409);
+  assert.equal((await turn(customer,"advance",4)).status,409);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM mp_activity_events").first()).n,4);
+  await act(customer,"wallet-end");
+  assert.equal((await readCard(customer)).data.turn,undefined);
+});
+
+test("only a guest controls listening cues, which disappear on disconnect, clear or end",async t=>{
+  const {customer,host,other,readCard,turn,act}=await paired(t,"hear");
+  assert.equal((await turn(host,"pace",0,{choice:0})).status,403);
+  assert.equal((await turn(customer,"pace",0,{choice:"1"})).status,400);
+  assert.equal((await turn(customer,"pace",0,{choice:3})).status,400);
+  for (const choice of [0,1,2,null,0]) {
+    assert.equal((await turn(customer,"pace",0,{choice})).status,200);
+    assert.equal((await readCard(host)).data.pace,choice);
+  }
+  assert.equal((await readCard(other)).status,404);
+  await act(host,"wallet-presence",{connected:false});
+  assert.ok((await readCard(host)).data?.pace == null);
+  assert.equal((await turn(customer,"pace",0,{choice:2})).status,409);
+  await act(customer,"wallet-end");
+  assert.ok((await readCard(customer)).data?.pace == null);
+});
+
+test("clue rounds expire and simulated choices cannot cross a stopped connection or a skipped card",async t=>{
+  const {customer,host,turn,readCard,act,db,id}=await paired(t,"distract");
+  assert.equal((await turn(customer,"pace",0,{choice:1})).status,400);
+  assert.equal((await turn(host,"select",0,{activityId:"distract-games"})).status,200);
+  assert.equal((await turn(customer,"pick",1,{choice:0})).status,200);
+  await db.prepare("UPDATE mp_shared_turns SET expires_at=1 WHERE booking_id=?").bind(id).run();
+  assert.deepEqual((await readCard(customer)).data.turn,{own:null,other:null});
+  assert.equal((await turn(host,"pick",1,{choice:1})).status,200);
+  assert.deepEqual((await readCard(host)).data.turn,{own:1,other:null});
+  assert.equal((await turn(customer,"clear",1)).status,200);
+  assert.equal((await turn(customer,"pick",2,{choice:0})).status,409);
+  assert.equal((await turn(host,"select",2,{activityId:"distract-games"})).status,200);
+  assert.equal((await turn(customer,"pick",3,{choice:1})).status,200);
+  assert.deepEqual((await readCard(customer)).data.turn,{own:1,other:null});
+  await act(host,"wallet-end");
+  assert.equal((await turn(customer,"pick",3,{choice:1})).status,409);
+  assert.ok(!(await readCard(customer)).data.turn);
+  const {pruneTurns} = await import("../lib/marketplace/shared-turns.mjs");
+  await pruneTurns(db,start+301000).run();
+  assert.equal(await db.prepare("SELECT * FROM mp_shared_turns").first(),null);
+});
+
 test("authenticated metered booking, settlement and receipts do not invoke sandbox checkout", async (t) => {
   const f = await setup(t);
   const [host] = f.hosts;

@@ -199,6 +199,25 @@ try {
   assert.equal(await db.prepare("SELECT * FROM mp_host_verifications").first(),null);
   console.log("Separate unpaid review, certification, language visibility and absence of payout eligibility passed.");
   assert.equal((await languages()).length,1);
+  const post = async (person,action,payload) =>
+    (await (await check(await act(person,action,payload))).json()).result;
+  await post(customer,"customer-eligibility",{adult:true,us:true,accepted:true,policyVersion:"beta-2026-11"});
+  const {booking}=await post(customer,"reserve",{experience:"laugh",style:null,duration:15,format:"video",language:"en",hostId:host.id});
+  const bookingId=booking.id;
+  await post(host,"accept",{bookingId});
+  await post(customer,"wallet-fund",{cents:500});
+  await post(customer,"wallet-start",{bookingId});
+  for (const participant of [host,customer]) await post(participant,"wallet-presence",{bookingId,connected:true});
+  await post(host,"activity",{bookingId,operation:"select",activityId:"laugh-banter",revision:0});
+  const readCard = async person=>(await (await check(await send("?resource=activity&id="+bookingId,person.cookie))).json()).data;
+  await post(customer,"activity",{bookingId,operation:"pick",choice:1,revision:1});
+  assert.deepEqual((await readCard(host)).turn,{own:null,other:null});
+  await post(host,"activity",{bookingId,operation:"pick",choice:0,revision:1});
+  assert.deepEqual((await readCard(customer)).turn,{own:1,other:0});
+  await check(await send("?resource=activity&id="+bookingId,reviewer.cookie),404);
+  await post(host,"wallet-end",{bookingId});
+  assert.equal((await readCard(customer)).turn,undefined);
+  console.log("Invited participants booked, played a private paired round and ended the simulated conversation.");
   await check(await send("",reviewer.cookie,jsonPost({action:"beta-revoke",payload:{id:hostAccess.id}})));
   await check(await send(path,host.cookie),401);
   assert.equal(await db.prepare("SELECT * FROM mp_beta_host_checks").first(),null);

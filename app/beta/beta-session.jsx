@@ -1,6 +1,8 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { activities, activityRounds } from "../../lib/activities.mjs";
+import { pickRounds } from "../../lib/conversation-cards.mjs";
+import { LivePace, PairedPick } from "./beta-conversation";
 import {
   bookableExperiences,
   experiences,
@@ -361,7 +363,7 @@ export default function BetaSession({
               revision={revision}
               guestInvitationsEnabled={publicConfig?.guestInvitationsEnabled === true}
               renderActivity={() => (
-                <SharedActivity api={api} run={run} busy={busy} booking={booking} revision={revision} />
+                <SharedActivity api={api} run={run} busy={busy} booking={booking} revision={revision} simulated customer={customer} />
               )}
               onReport={() => {
                 if (reporting) reportInput.current?.focus();
@@ -1115,7 +1117,7 @@ function MediaSession({
     </section>
   );
 }
-function SharedActivity({ api, run, busy, booking, revision }) {
+export function SharedActivity({ api, run, busy, booking, revision, simulated = false, customer = false }) {
   const { data: state, error } = useResource(
     api,
     "activity",
@@ -1125,7 +1127,11 @@ function SharedActivity({ api, run, busy, booking, revision }) {
     2500,
   );
   const selected = activities.find((item) => item.id === state?.activity_id);
-  const rounds = selected ? activityRounds(selected) : [];
+  const paired = simulated && selected && pickRounds(selected.id);
+  const rounds = paired || (selected ? activityRounds(selected) : []);
+  const sendChoice = (operation, choice) => run("activity", {
+    bookingId:booking.id, operation, choice, revision:state?.revision ?? 0,
+  });
   const round = rounds[state?.prompt_index || 0];
   const change = (operation, activityId) =>
     run("activity", {
@@ -1136,6 +1142,10 @@ function SharedActivity({ api, run, busy, booking, revision }) {
     });
   return (
     <section className="beta-shared-activity">
+      {simulated && booking.experience === "hear" && (
+        <LivePace customer={customer} value={state?.pace} disabled={busy || Boolean(error)}
+          onChoose={choice=>sendChoice("pace",choice)}/>
+      )}
       <h3>A little shared detour</h3>
       <p className="beta-small">
         Both participants see the saved activity state. Participation is
@@ -1170,6 +1180,8 @@ function SharedActivity({ api, run, busy, booking, revision }) {
               </p>
             )}
           </div>
+          {paired && !state.completed && <PairedPick card={round} turn={state.turn}
+            disabled={busy || Boolean(error) || !state.turn} onPick={choice=>sendChoice("pick",choice)}/>}
           <div className="beta-actions">
             {round.answer && !state.answer_revealed && (
               <button
@@ -1186,7 +1198,7 @@ function SharedActivity({ api, run, busy, booking, revision }) {
                 disabled={busy || state.completed === 1}
                 onClick={() => change("advance")}
               >
-                Next prompt
+                {paired && state.turn?.other == null ? "Skip card" : "Next prompt"}
               </button>
             )}
             <button

@@ -558,6 +558,9 @@
   border-radius: 16px;
   background: #f4dfd1;
 }
+.beta-prompt .beta-small {
+  color: #4c4b40;
+}
 .beta-prompt > p {
   font-family: "DM Serif Display", Georgia, serif;
   font-size: 25px;
@@ -993,4 +996,122 @@
   .beta-wallet-history li > :last-child {
     grid-column: 2;
   }
+}
+
+/* The entry sample also works when no eligible host is currently available. */
+.intro-badge {
+  margin-left: auto;
+  padding: 7px 12px;
+  border-radius: 30px;
+  background: #e9eddf;
+  font-size: 13px;
+  font-weight: 600;
+  color: #40553c;
+}
+.beta-shell main:has(.intro-grid) { padding-top: 22px; }
+.intro-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "copy photo" "sample photo";
+  align-items: center;
+  column-gap: clamp(34px, 5vw, 78px);
+  row-gap: 25px;
+}
+.intro-copy { grid-area: copy; }
+.intro-copy > p:last-child { margin-bottom: 0; }
+.intro-copy h1 { font-size: clamp(40px, 4vw, 64px); margin: 8px 0 14px; line-height: 1.06; }
+.intro-copy > p:not([class]) { max-width: 43ch; font-size: 18px; line-height: 1.55; }
+.intro-copy p.beta-small { line-height: 1.55; margin-bottom: 5px; }
+.intro-copy .beta-welcome-actions { margin: 18px 0; }
+.intro-photo {
+  grid-area: photo;
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 35% 35% 26px 26px;
+  background: #f4dfd1;
+}
+.intro-photo img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: 54% 35%;
+}
+.intro-grid > .intro-sample { grid-area: sample; }
+.intro-sample {
+  min-width: 0;
+  border-radius: 22px;
+  padding: 18px 24px 9px;
+  background: #f7e4d6;
+  color: #303b32;
+}
+.intro-sample.intro-hear { background: #e1ebef; }
+.intro-sample.intro-distract { background: #e8eddf; }
+.intro-sample .beta-eyebrow { color: #684633; }
+.intro-sample .beta-small { color: #3e5048; margin: 6px 0; }
+.intro-sample-head, .intro-foot, .intro-tabs, .intro-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.intro-sample-head, .intro-foot { justify-content: space-between; }
+.intro-sample .intro-prompt {
+  font-family: "DM Serif Display", Georgia, serif;
+  font-size: clamp(22px, 1.9vw, 29px);
+  line-height: 1.22;
+  margin: 12px 0 16px;
+}
+.intro-while-waiting, .beta-shared-activity > .intro-sample { margin: 20px 0; }
+.beta-shell .intro-tabs button, .beta-shell .intro-buttons button {
+  border: 1px solid #b4ab9e;
+  border-radius: 16px;
+  background: #fffdf8;
+  min-height: 44px;
+  padding: 9px 15px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #303b32;
+  overflow-wrap: anywhere;
+}
+.beta-shell .intro-tabs { gap: 2px; }
+.beta-shell .intro-tabs button {
+  font-size: 14px;
+  padding: 6px 13px;
+  border-color: transparent;
+  border-radius: 28px;
+  background: transparent;
+}
+.beta-shell .intro-buttons button { flex: 1 1 140px; }
+.beta-shell .intro-tabs button:hover, .beta-shell .intro-buttons button:enabled:hover { border-color: #40553c; }
+.beta-shell :is(.intro-tabs,.intro-buttons) button[aria-pressed="true"] {
+  background: #384e3c;
+  color: #fffdf8;
+  border-color: #384e3c;
+  opacity: 1;
+}
+.beta-shell .intro-response { margin: 14px 0; font-size: 16px; line-height: 1.55; }
+.intro-foot { margin-top: 8px; min-height: 44px; font-size: 12px; color: #4b5045; }
+.intro-foot .beta-text { font-size: 14px; font-weight: 600; }
+@media (max-width: 960px) {
+  .intro-grid { grid-template-areas: "copy photo" "sample sample"; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+}
+@media (max-width: 700px) {
+  .beta-shell main:has(.intro-grid) { padding-top: 5px; }
+  .intro-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "photo" "copy" "sample"; row-gap: 20px; }
+  .intro-copy h1 { font-size: clamp(30px, 9vw, 42px); }
+  .intro-copy h1 br { display: none; }
+  .intro-copy h1 em::before { content: " "; }
+  .intro-copy p.beta-eyebrow { margin-bottom: 8px; }
+  .intro-copy > p:not([class]) { font-size: 16px; margin-bottom: 12px; }
+  .intro-copy .beta-welcome-actions { margin: 12px 0; gap: 8px; }
+  .intro-photo { aspect-ratio: 2.15; width: 100%; border-radius: 20px; }
+  .intro-photo img { object-position: center 30%; }
+  .intro-sample { padding: 14px 16px 10px; }
+  .intro-foot { gap: 0; }
+  .intro-foot .beta-text { padding: 6px 0; }
+  .beta-shell .intro-tabs button { padding-inline: 10px; }
+  .intro-badge { font-size: 12px; padding-inline: 9px; }
 }

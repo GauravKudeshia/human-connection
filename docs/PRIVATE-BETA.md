@@ -1,5 +1,7 @@
 # Stay a Sec · Private US beta
 
+See [conversation starters and paired play](CONVERSATION-BETA.md) for the latest release, including migrations 22 and 23 and the Daily configuration check.
+
 This release is for an invitation-only staging cohort. The public Pages demo stays separate. A beta tester can exercise booking, scheduling, host applications, media review, simulated calls and the simulated wallet. A real host conversation, live charges and payouts remain unavailable.
 
 ## Access

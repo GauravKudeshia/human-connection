@@ -15,6 +15,7 @@
     "MARKETPLACE_BETA_OWNER_EMAIL": "owner@example.invalid",
     "MARKETPLACE_SAFETY_EMAIL": "safety@example.invalid",
     "DAILY_ALLOW_TEST_ROOMS": "false",
+    "MARKETPLACE_CHECK_DAILY": "false",
     "MARKETPLACE_WALLET_SIMULATION": "false",
     "MARKETPLACE_GUEST_INVITATIONS_ENABLED": "false"
   },
