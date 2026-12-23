@@ -516,7 +516,11 @@ export default function SessionFlow({
           </button>
           <button
             className="secondary"
-            onClick={() => setModal({ type: "receipt", booking: b })}
+            onClick={(event) => {
+              // WebKit doesn't focus buttons on pointer clicks. Give the dialog a return target.
+              event.currentTarget.focus({ preventScroll: true });
+              setModal({ type: "receipt", booking: b });
+            }}
           >
             <Receipt size={17} />
             Receipt & refunds

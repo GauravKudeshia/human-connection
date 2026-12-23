@@ -11,7 +11,7 @@ const jwk = {
   use: "sig",
   alg: "RS256",
 };
-async function fixture() {
+async function fixture({ subject = "test-member", azp } = {}) {
   const db = sqliteD1();
   let now = start,
     nonce,
@@ -54,6 +54,7 @@ async function fixture() {
     );
     const idToken = await new SignJWT({
       email_verified: true,
+      azp,
       name: "Test member",
       nonce: wrongNonce ? "wrong" : nonce,
       amr: ["mfa"],
@@ -62,7 +63,7 @@ async function fixture() {
       .setProtectedHeader({ alg: "RS256", kid: "tenant" })
       .setIssuer(config.MARKETPLACE_AUTH_ISSUER)
       .setAudience("client")
-      .setSubject("test-member")
+      .setSubject(subject)
       .setExpirationTime(start / 1000 + 3600)
       .sign(pair.privateKey);
     return Response.json({
@@ -111,6 +112,35 @@ async function fixture() {
     calls: () => tokenCalls,
   };
 }
+
+test("login rejects a mismatched authorized party or missing identity", async t => {
+  for (const args of [{ subject: " " }, { azp: "another-application" }]) {
+    const f = await fixture(args);
+    t.after(() => f.db.close());
+    const tx = await f.login();
+    await assert.rejects(() => f.callback(tx), { status: 401 });
+    assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_users").get().n, 0);
+  }
+});
+
+test("ambiguous callback parameters and mismatched provider origins fail before token exchange", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const suffix of ["&code=second","&state=second"]) {
+    const { state, cookie } = await f.login();
+    await assert.rejects(() => f.callback({ state: state + suffix, cookie }), { status: 401 });
+  }
+  assert.equal(f.calls(), 0);
+  for (const field of ["authorization_endpoint","token_endpoint"]) {
+    const auth = createBrowserAuth(f.db, f.config, {
+      clock: () => start,
+      fetcher: async (input) => Response.json({
+        ...await (await f.fetcher(input)).json(), [field]: "https://unrelated.example.test/endpoint",
+      }),
+    });
+    await assert.rejects(() => auth.login(new Request("https://hc.example.test/api/marketplace/auth/login")), { status: 503 });
+  }
+});
 
 test("separate workspaces return only to fixed same-origin pages and staff requests MFA", async (t) => {
   const f = await fixture();
@@ -164,6 +194,18 @@ test("browser login uses PKCE and a single-use nonce, then issues an encrypted r
     (e) => e.status === 401,
   );
 });
+test("sign-out cancels an unfinished login and clears both cookies", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const pending = await f.login();
+  const response = await f.auth.logout(new Request(f.config.MARKETPLACE_APP_ORIGIN+"/api/marketplace/auth/logout", {
+    method: "POST", headers: { Cookie: pending.cookie, Origin: f.config.MARKETPLACE_APP_ORIGIN },
+  }));
+  assert.equal(response.headers.getSetCookie().filter(c => c.includes("Max-Age=0")).length, 2);
+  await assert.rejects(() => f.callback(pending), { status: 401 });
+  assert.equal(f.calls(), 0);
+});
+
 test("callback state, browser binding, nonce and expiry are checked before a session is granted", async (t) => {
   const f = await fixture();
   t.after(() => f.db.close());

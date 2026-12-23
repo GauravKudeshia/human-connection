@@ -3,6 +3,7 @@ import { stagingDemoRedirect } from "../lib/public-demo.mjs";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { runMarketplaceMaintenance } from "../lib/marketplace/maintenance.mjs";
+import { protectWorkspace } from "../lib/marketplace/entry-response.mjs";
 import { healthResponse } from "../lib/health.mjs";
 
 const worker = {
@@ -43,9 +44,12 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () =>
+    const result = runWithConnectorBinding(binding, () =>
       handler.fetch(request, env, ctx),
     );
+    return config.MARKETPLACE_MODE === "staging"
+      ? Promise.resolve(result).then(protectWorkspace)
+      : result;
   },
 };
 

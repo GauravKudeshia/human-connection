@@ -1,3 +1,4 @@
+import { mediaResponse } from "../../../../lib/marketplace/media-storage.mjs";
 import { marketplaceContext } from "../../../../lib/marketplace/http-context";
 import { createOnboarding } from "../../../../lib/marketplace/onboarding.mjs";
 import { MarketplaceError } from "../../../../lib/marketplace/errors.mjs";
@@ -47,11 +48,14 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const value = await context(request);
     await consumeQuota(value.db, value.actor.id, "media-read", 1200);
+    const metadata = params.get("metadata") === "1";
     const media =
       params.get("kind") === "photo"
-        ? await value.experience.photo(value.actor, params.get("id"))
-        : await value.onboarding.media(value.actor, params.get("id"), params.get("kind") === "captions");
-    if (params.get("metadata") === "1")
+        ? await value.experience.photo(value.actor, params.get("id"), metadata)
+        : await value.onboarding.media(value.actor, params.get("id"), params.get("kind") === "captions", {
+            metadata, range: request.headers.has("if-range") ? null : request.headers.get("range"),
+          });
+    if (metadata)
       return Response.json(
         {
           contentType: media.contentType,
@@ -59,14 +63,7 @@ export async function GET(request: Request) {
         },
         { headers },
       );
-    return new Response(media.body, {
-      headers: {
-        ...headers,
-        "Content-Type": media.contentType,
-        "Content-Length": String(media.byteLength),
-        "Content-Security-Policy": "sandbox; default-src 'none'",
-      },
-    });
+    return mediaResponse(media, headers);
   } catch (error) {
     return failure(error);
   }
@@ -129,9 +126,8 @@ export async function POST(request: Request) {
       !body ||
       typeof body.base64 !== "string" ||
       body.base64.length > 11184812 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        body.base64,
-      )
+      body.base64.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(body.base64)
     )
       throw new MarketplaceError(
         "INVALID_MEDIA",
@@ -139,9 +135,9 @@ export async function POST(request: Request) {
         400,
       );
     const binary = atob(body.base64);
-    const mediaBytes = Uint8Array.from(binary, (character) =>
-      character.charCodeAt(0),
-    );
+    // Avoid creating a millions-of-elements temporary array on an 8 MiB upload.
+    const mediaBytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) mediaBytes[i] = binary.charCodeAt(i);
     const payload = {
       bytes: mediaBytes,
       contentType: body.contentType,

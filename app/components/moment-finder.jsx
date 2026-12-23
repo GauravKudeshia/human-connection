@@ -129,7 +129,7 @@ export default function MomentFinder({
             {(surpriseSelected || currentSuggestion?.reason === "no-fit") && (
               <p className="style-suggestion">
                 {surpriseSelected && (
-                  <strong>{expName(preferences.experience)} · {style.name}</strong>
+                  <strong>{style.name}</strong>
                 )}
                 {styleRecommendationMessages[currentSuggestion.reason]}
               </p>

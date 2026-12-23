@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {assertAccessibility} from './browser-accessibility.mjs';
 // Browser tooling is a development dependency; it is not bundled into the app.
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+import { launchBrowser, nextLinkKey } from "./browser-launch.mjs";
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4195/';
 const shots = process.env.BROWSER_SCREENSHOTS;
 if (shots) await mkdir(shots, {recursive: true});
 // Allow the same cold-start window as the account and staff suites on CI.
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', chromiumSandbox: true });
+const browser = await launchBrowser();
 try {
   for (const [width, height] of [[1440,900],[390,844],[320,700]]) {
-    const context = await browser.newContext({viewport:{width,height},isMobile:width<500,hasTouch:width<500});
+    const context = await browser.newContext({viewport:{width,height},isMobile:width<500 && browser.browserType().name() !== "firefox",hasTouch:width<500});
     const page = await context.newPage();
     page.setDefaultTimeout(7500);
     const pageErrors=[];
@@ -29,7 +29,7 @@ try {
     await assertAccessibility(page, `public home ${width}px`);
     if (shots) await page.screenshot({path:`${shots}/home-${width}.png`,animations:'disabled',timeout:9000});
     if (width===1440) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(nextLinkKey(browser));
       assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),'Skip to content');
     }
     await choose.getByRole('button',{name:/Make Me Laugh/}).click();
@@ -38,6 +38,7 @@ try {
     const surprise=styles.getByRole('button',{name:/Surprise Me/});
     await surprise.click();
     assert.equal(await surprise.getAttribute('aria-pressed'),'true');
+    assert.doesNotMatch(await page.locator('.style-suggestion').innerText(), /Make Me Laugh/i);
     await assertFits();
     if (shots) await page.screenshot({path:`${shots}/style-${width}.png`,animations:'disabled',timeout:9000});
     await page.getByRole('button',{name:/Choose my time/}).click();

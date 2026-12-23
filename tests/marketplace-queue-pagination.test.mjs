@@ -25,6 +25,23 @@ async function fixture(t) {
   return { ...f, read };
 }
 
+test("media and appeal queues keep tied timestamps stable and require stepped-up staff on every page", async t => {
+  const f = await fixture(t);
+  const basic = await f.user("ordinary-reviewer", ["host_reviewer"]);
+  for (const name of ["intros", "photos", "appeals", "verifications"]) {
+    const first = await f.read(f.reviewer, name);
+    const next = await f.read(f.reviewer, name, 1);
+    assert.equal(first.status, 200, name);
+    assert.equal(first.data.length, 100);
+    assert.equal(next.status, 200, name);
+    assert.deepEqual(next.data.map(row => row.host_id), ["queue-100","queue-101","queue-102","queue-103"]);
+    assert.equal(new Set([...first.data,...next.data].map(row => row.host_id)).size, 104);
+    assert.doesNotMatch(JSON.stringify(next.data), /private-(?:key|path|hash|checksum)/);
+    for (const page of [-1, 0.5, 10001, "bad"]) assert.equal((await f.read(f.reviewer, name, page)).status, 400);
+    for (const actor of [basic, f.customer]) assert.equal((await f.read(actor, name, 1)).status, 403);
+  }
+});
+
 test("host review pages show new submissions before approved history and preserve every record", async (t) => {
   const f = await fixture(t);
   const first = await f.read(f.reviewer, "applications");

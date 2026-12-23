@@ -12,7 +12,7 @@ import { assertAccessibility } from "./browser-accessibility.mjs";
 const project = process.cwd();
 const require = createRequire(join(project, "package.json"));
 const { build } = require("esbuild");
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+import { launchBrowser } from "./browser-launch.mjs";
 const { outputFiles: [bundle] } = await build({
   stdin: {
     contents: `import { createRoot } from "react-dom/client";
@@ -41,7 +41,7 @@ const { outputFiles: [bundle] } = await build({
 });
 const css = await readFile(join(project, "app/beta/beta.css"), "utf8");
 const origin = "http://127.0.0.1:44719";
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome", chromiumSandbox: true, args: ["--disable-background-networking"] });
+const browser = await launchBrowser();
 try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
     const f = await marketplaceFixture({ hostCount: 0 });
@@ -77,6 +77,9 @@ try {
       }
       for (const [tab, label, resource] of [
         ["Host reviews", "applications", "applications"],
+        ["Introductions", "introductions", "intros"],
+        ["Profile photos", "photos", "photos"],
+        ["Appeals", "appeals", "appeals"],
         ["Privacy requests", "privacy requests", "privacy"],
         ["Account status", "accounts", "accounts"],
         ["Bookings", "bookings", "booking-oversight"],
@@ -118,7 +121,7 @@ try {
         await mkdir(process.env.BROWSER_SCREENSHOTS, { recursive: true });
         await page.screenshot({ path: join(process.env.BROWSER_SCREENSHOTS, `staff-queues-${viewport.width}.png`) });
       }
-      console.log(`Staff queue navigation passed at ${viewport.width}×${viewport.height}: five queues, both pages, priority, holds, tab reset, no overflow or page errors.`);
+      console.log(`Staff queue navigation passed at ${viewport.width}×${viewport.height}: eight queues, both pages, priority, holds, tab reset, no overflow or page errors.`);
     } finally {
       await context.close();
       f.db.close();

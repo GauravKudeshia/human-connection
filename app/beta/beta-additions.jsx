@@ -142,7 +142,8 @@ export function HostQuality({ api, revision }) {
   );
 }
 export function ProfilePhotoUpload({ api, revision, request = fetch }) {
-  const { data: photos } = useResource(api, "my-photos", null, revision);
+  const [refresh, setRefresh] = useState(0);
+  const { data: photos, error: photoError } = useResource(api, "my-photos", null, `${revision}:${refresh}`);
   const [alt, setAlt] = useState(""),
     [consent, setConsent] = useState(false),
     [busy, setBusy] = useState(false),
@@ -151,7 +152,9 @@ export function ProfilePhotoUpload({ api, revision, request = fetch }) {
   const pending = useRef(null);
   async function upload(event) {
     event.preventDefault();
-    const file = event.currentTarget.elements.photo.files[0];
+    const form = event.currentTarget;
+    const file = form.elements.photo.files[0];
+    setNotice("");
     if (!file) return;
     setBusy(true);
     setError("");
@@ -179,9 +182,17 @@ export function ProfilePhotoUpload({ api, revision, request = fetch }) {
         body,
       });
       const result = await response.json();
+      if (result.error?.code === "UPLOAD_FAILED" || result.result?.status === "FAILED") {
+        pending.current = null;
+        throw Error("The photo could not be stored. Try the upload again.");
+      }
       if (!response.ok)
         throw Error(result.error?.message || "Photo upload failed.");
       pending.current = null;
+      form.reset();
+      setAlt("");
+      setConsent(false);
+      setRefresh((value) => value + 1);
       setNotice(
         "Photo uploaded for review. It becomes visible after approval.",
       );
@@ -198,6 +209,7 @@ export function ProfilePhotoUpload({ api, revision, request = fetch }) {
         Use a photo you are authorized to publish. PNG only, up to 1 MiB and
         2048 × 2048 pixels. Image metadata is removed.
       </p>
+      {photoError && <p role="alert">Couldn’t load your photos. <button type="button" onClick={() => setRefresh((value) => value + 1)}>Retry</button></p>}
       {photos?.[0] && <p>Latest photo · {human(photos[0].status)}</p>}
       <form onSubmit={upload}>
         <label>

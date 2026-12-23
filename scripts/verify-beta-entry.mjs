@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import {createRequire} from "node:module";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -9,7 +10,7 @@ import {assertAccessibility} from "./browser-accessibility.mjs";
 const project = process.cwd();
 const require = createRequire(join(project, "package.json"));
 const {build} = require("esbuild");
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+import { launchBrowser, nextLinkKey } from "./browser-launch.mjs";
 const {outputFiles: [bundle]} = await build({
   stdin: {
     contents: `import { createRoot } from "react-dom/client";
@@ -38,8 +39,19 @@ const {outputFiles: [bundle]} = await build({
 });
 const css = await readFile(join(project, "app/beta/beta.css"), "utf8");
 const portrait = await readFile(join(project, "public/moments/laugh.webp"));
-const origin = "http://127.0.0.1:44718";
-const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || "chrome", chromiumSandbox: true, args: ["--disable-background-networking"]});
+// WebKit can omit HttpOnly cookie headers on intercepted requests. Use real
+// loopback HTTP for consent and deletion, including Set-Cookie processing.
+let visitHandler;
+const server = createServer((req, res) => {
+  if (!visitHandler || req.url !== "/api/marketplace/visitor" || req.method !== "POST") {
+    res.writeHead(404).end();
+    return;
+  }
+  visitHandler(req, res).catch(() => res.writeHead(500).end());
+});
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const origin = "http://127.0.0.1:" + server.address().port;
+const browser = await launchBrowser();
 try {
   for (const scenario of ["session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
     const context = await browser.newContext({viewport: {width: 390, height: 844}});
@@ -50,13 +62,23 @@ try {
       const visitorActions = [];
       const visitor = privacy ? createVisitorHttp({storageFor: async () => ({db: privacy.db}), clock: privacy.clock}) : null;
       if (visitor) {
-        const consent = await visitor(new Request(origin + "/api/marketplace/visitor", {
-          method: "POST", headers: {origin, "content-type": "application/json"},
-          body: JSON.stringify({action: "start", consent: true, consentVersion: "analytics-v1"}),
-        }));
-        assert.equal(consent.status, 200);
-        const token = consent.headers.get("set-cookie").split(";")[0].slice("hc_visit=".length);
-        await context.addCookies([{name: "hc_visit", value: token, domain: "127.0.0.1", path: "/api/marketplace", httpOnly: true, sameSite: "Lax"}]);
+        visitHandler = async (req, res) => {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const body = Buffer.concat(chunks).toString();
+          visitorActions.push(JSON.parse(body).action);
+          const result = await visitor(new Request(origin + req.url, {
+            method: req.method, headers: req.headers, body,
+          }));
+          res.writeHead(result.status, Object.fromEntries(result.headers));
+          res.end(await result.text());
+        };
+        const consent = await context.request.post(origin + "/api/marketplace/visitor", {
+          headers: { origin }, data: { action: "start", consent: true, consentVersion: "analytics-v1" },
+        });
+        assert.equal(consent.status(), 200);
+        assert.equal((await context.cookies()).some(cookie => cookie.name === "hc_visit" && cookie.httpOnly), true);
+        assert.deepEqual(visitorActions.splice(0), ["start"]);
       }
       const page = await context.newPage();
       const errors = [];
@@ -67,11 +89,7 @@ try {
         if (url.pathname === "/beta") return route.fulfill({contentType: "text/html", body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stay a Sec workspace fixture</title><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`});
         if (url.pathname === "/app.js") return route.fulfill({contentType: "application/javascript", body: bundle.text});
         if (url.pathname === "/moments/laugh.webp") return route.fulfill({contentType: "image/webp", body: portrait});
-        if (url.pathname === "/api/marketplace/visitor" && visitor) {
-          visitorActions.push(route.request().postDataJSON().action);
-          const response = await visitor(new Request(url, {method: route.request().method(), headers: await route.request().allHeaders(), body: route.request().postData()}));
-          return route.fulfill({status: response.status, headers: Object.fromEntries(response.headers), body: await response.text()});
-        }
+        if (url.pathname === "/api/marketplace/visitor" && visitor) return route.continue();
         if (url.pathname === "/api/marketplace/auth/session") {
           sessionCalls++;
           if (scenario === "session-503" && sessionCalls === 1) return route.fulfill({status: 503, json: {error: {message: "Service unavailable"}}});
@@ -109,7 +127,7 @@ try {
       } else if (scenario === "profile-401") {
         await page.getByRole("button", {name: "Sign in or create an account"}).waitFor({state: "visible"});
         assert.equal(await page.getByRole("button", {name: "Try again"}).count(), 0);
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(nextLinkKey(browser));
         assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), "Skip to content");
       } else {
         await page.getByRole("heading", {name: "We couldn’t open your workspace"}).waitFor({state: "visible"});
@@ -130,9 +148,12 @@ try {
       console.log(`${scenario} passed (${sessionCalls} session requests, ${profileCalls} profile requests)`);
     } finally {
       await context.close();
+      visitHandler = undefined;
       privacy?.db.close();
     }
   }
 } finally {
+  server.closeAllConnections();
+  server.close();
   await browser.close();
 }

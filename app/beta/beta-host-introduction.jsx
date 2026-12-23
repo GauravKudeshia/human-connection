@@ -23,6 +23,7 @@ export default function HostIntroduction({ intro, review = false }) {
         className="beta-intro-player"
         ref={player}
         controls
+        playsInline
         preload="none"
         src={src}
         aria-label="Host introduction video"

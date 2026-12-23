@@ -70,9 +70,10 @@ export default function SessionHistory({
                     <>
                       <button
                         className="secondary"
-                        onClick={() =>
-                          setModal({ type: "receipt", booking: b })
-                        }
+                        onClick={(event) => {
+                          event.currentTarget.focus({ preventScroll: true });
+                          setModal({ type: "receipt", booking: b });
+                        }}
                       >
                         <Receipt size={17} />
                         Receipt

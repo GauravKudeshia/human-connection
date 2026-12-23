@@ -1,0 +1,38 @@
+# Stay a Sec readiness audit · December 23, 2026
+
+**Release scope.** Controlled Cloudflare staging with a simulated wallet and simulated calls. The [account workspace](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta), [host applications](https://human-connection-staging.kudeshiakudeshia.workers.dev/become-a-host) and [staff entry](https://human-connection-staging.kudeshiakudeshia.workers.dev/admin/login) are separate from the [fictional Pages demo](https://gauravkudeshia.github.io/human-connection/). No payment provider change, production database migration, live booking or user role grant is part of this release.
+
+## Findings and fixes
+
+| Priority | Finding | Change and evidence |
+| --- | --- | --- |
+| High | A lost database acknowledgement could remove a submitted clip. An interrupted upload could consume one of three pending slots indefinitely. | Conditional commits verify account and host state. A confirmed pending object survives a lost response. The minute job handles at most five photos and five clips per run. It checks matching v2 keys, skips active holds, retries failed cleanup and recovers reservations older than 30 minutes. Existing keys stay outside scheduled cleanup. Failed files cannot be viewed. |
+| High | Inconsistent sign-in responses and provider settings left room for ambiguous sessions. | Validate issuer endpoints, subject, authorized party, state and code. Sign-out clears both cookies and consumes a pending login. Browser errors link back to the workspaces without displaying provider details. API clients retain their error status. Workspace HTML rejects framing, browser storage of the response and referrer disclosure. |
+| High | Staff could miss items after the first 100. | Stable tie ordering, paged reads for introductions, photos, appeals and verification evidence, plus navigation for the three affected tabs. Tests use 104 records and check access on the second page. Refresh page one after a batch of decisions as a changing queue can move between pages. |
+| High | A reused room could permit unwanted capabilities. | Reject unexpected chat, recording or screen sharing settings, mismatched room URLs and camera-enabled audio rooms. No provider room was created. |
+| Medium | Private clips did not support seeking. Upload conversion used extra memory. | Authorized single byte ranges return 206 or 416. Metadata avoids object reads. Full fallback handles unsupported range sets. A typed byte buffer replaces an intermediate array. Inline video supports mobile playback. |
+| Medium | WebKit did not restore focus to receipt controls. Browser mocks could hide cookie behavior. | Restore the opener explicitly and test consent withdrawal over loopback HTTP. Surprise Me retains three style choices and shows only the selected style in its suggestion. |
+
+## Reproduce the evidence
+
+Use the locked install with Node 24. CI runs the standard unit, lint, type, build and Chrome checks. The extra local checks below can be run independently.
+
+- `npm ci`, `npm audit --json`, `npm test`, `npm run lint`, `npm exec -- tsc --noEmit --incremental false`, `npm run build`, `npm run build:pages`. Baseline 333 tests. Candidate 342 passed with none skipped. No known vulnerabilities reported by npm. Vinext emitted static classification and generated sourcemap warnings.
+- `npm run test:worker` after building runs the compiled bundle through local workerd with 20 migrations, disposable D1 and R2, an in-process test issuer, PKCE, signed tokens, callback replay rejection, role boundaries, concurrent media reads, revocation and scheduled work. This fixture sets up its own users. Production credentials are unnecessary. The default payload exercises byte transport only.
+- For real decoding, generate a 16-second test pattern locally using `ffmpeg -f lavfi -i testsrc2=size=320x180:rate=12 -t 16 -an -pix_fmt yuv420p -c:v libx264 -movflags +faststart test-clip.mp4`. Run `BROWSER_ENGINE=webkit npm run test:worker -- test-clip.mp4`. The test uses local loopback, a synthetic account and a matching browser binary. WebKit decoded the MP4, sought to eight seconds and continued playback.
+- Run `npm run test:browser` with `BROWSER_ENGINE` set in turn to chromium, webkit and firefox. Use installed Chrome and the matching Playwright WebKit and Firefox binaries. All three passed, with 22 automated accessibility checks per engine. Demo and staff layouts covered 1440, 390 and 320 pixels. Account recovery used 390 pixels. The eight staff queues used synthetic data. Physical-device and assistive-technology checks remain open.
+- The [separate simulator procedure](../README.md) for `npm run test:http` passed using a fresh local DB. Never point this reset-capable test at hosted data.
+- Cloudflare R2 settings showed the public development URL disabled, no custom domain and no CORS policy. Access logging was disabled at inspection. The D1 recovery bookmark was available. A schema-only export restored all 196 named definitions with no application rows. A separate in-memory backup restored a synthetic account and role with successful integrity and foreign key checks. No customer data was downloaded.
+- Use `npm run check:staging -- <candidate.json> <secret-names.json>` and Wrangler dry-run before releasing. Afterward run `npm run check:deployment -- <origin> <release-sha> --auth-start` and check the next maintenance result. This creates a temporary login transaction without completing a sign-in. Compare the release fingerprint with the exact commit in [PR 4](https://github.com/GauravKudeshia/human-connection/pull/4). If rollback is required restore the previous verified staging Worker version, check both artifacts and keep all private bindings. No schema changes are required.
+
+## Remaining launch gates
+
+**Critical.** Keep live sessions and real money off. The runtime deliberately allows staging only. Separate production resources, operating controls and explicit release approval remain necessary. Processor work is deferred.
+
+**High.** Use independent managed customer, host and staff accounts to verify hosted recovery, MFA, suspension, moderation and private media with real authorization. Verify the live two-party media path with authorized test participants before enabling calls. A third participant remains disabled. Staff coverage, vetted host supply, age and identity checks, safety escalation, policy approval, retention and a monitored alert destination require named owners.
+
+**Medium.** Perform a protected hosted recovery drill and staging load tests with an agreed budget and scope. Review data access logging costs, log handling and retention before enabling it. Confirm real devices, keyboard, screen reader and manual accessibility behavior. See the [launch checklist](PRODUCTION-READINESS-CHECKLIST.md).
+
+## References
+
+[Cloudflare R2 reads](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) · [D1 migration and export](https://developers.cloudflare.com/d1/best-practices/import-export-data/) · [D1 recovery](https://developers.cloudflare.com/d1/reference/time-travel/) · [HTTP range requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) · [Auth0 redirects](https://auth0.com/docs/authenticate/login/redirect-users-after-login) · [Daily room settings](https://docs.daily.co/reference/rest-api/rooms/create-room) · [Daily meeting tokens](https://docs.daily.co/reference/rest-api/meeting-tokens/create-meeting-token) · [Safari keyboard shortcuts](https://support.apple.com/guide/safari/cpsh003/mac) · [Playwright browsers](https://playwright.dev/docs/browsers)

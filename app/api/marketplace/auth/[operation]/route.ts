@@ -6,6 +6,7 @@ import {
   createBrowserAuth,
   browserAuthConfigured,
 } from "../../../../../lib/marketplace/browser-auth.mjs";
+import { signInFailurePage } from "../../../../../lib/marketplace/entry-response.mjs";
 import { guestInvitationsEnabled } from "../../../../../lib/marketplace/guest-invitations.mjs";
 import { walletSimulationEnabled } from "../../../../../lib/marketplace/pricing.mjs";
 
@@ -76,7 +77,8 @@ async function handle(request: Request) {
   }
 }
 async function secureHandle(request: Request) {
-  const response = await handle(request);
+  const result = await handle(request).catch(marketplaceFailure);
+  const response = signInFailurePage(request, result.status) ?? result;
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("X-Content-Type-Options", "nosniff");

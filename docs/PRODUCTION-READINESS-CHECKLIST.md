@@ -1,8 +1,8 @@
 # Production readiness checklist
 
-The [December 22 staging release](STAGING-RELEASE-2026-12-22.md) passed local and GitHub checks. Cloudflare serves the reviewed revision. Hosted sign-in was checked through the Auth0 form. The unchecked live-launch items below remain open.
+See the [December 23 readiness audit](READINESS-2026-12-23.md) for the latest engineering evidence and launch blockers. [December 22](STAGING-RELEASE-2026-12-22.md) is the preceding staging release.
 
-Reviewed December 7, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
+Reviewed December 23, 2026. **Live launch remains gated.** Local engineering evidence is recorded in [QA](QA-AND-TEST-EVIDENCE.md); [Master Prompt compliance](MASTER-PROMPT-COMPLIANCE.md) maps actual capabilities and remaining work. The optimized build passed, but its generated Wrangler config is not the marketplace deployment config; see the [build audit](PRODUCTION-BUILD-AUDIT-2026-12-04.md). A checked local item does not approve live operation.
 
 ## Local engineering evidence
 
@@ -32,7 +32,10 @@ On December 7, the staging deployment record showed version `79787ae6-008a-4fad-
 - [x] Deploy the staging minute schedule and confirm a successful run in D1.
 - [ ] Configure authorized sandbox notification delivery and prove alert receipt, retry cutoff, role routing and incident ownership.
 - [ ] Export/restore a separate hosted database and exercise provider reconciliation after recovery.
-- [ ] Complete physical-device, independent-browser-engine, specialist accessibility and deployed security review.
+- [x] Verify that R2 has no public development URL or custom domain. Exercise upload recovery, authorization and playback in disposable Worker storage.
+- [x] Rebuild the exported staging schema and verify a synthetic backup and restore with integrity and foreign key checks.
+- [x] Run the public journey, failure recovery, privacy and staff queues on Chromium, Firefox and WebKit.
+- [ ] Complete physical-device, screen-reader and independent deployed security review.
 
 ## Operator, policy and provider approval
 

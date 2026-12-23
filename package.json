@@ -19,6 +19,7 @@
     "db:marketplace:local": "node scripts/migrate-marketplace-local.mjs",
     "start:marketplace:local": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --local --port 4212 --config wrangler.staging.example.jsonc --inspector-port 0",
     "test:browser": "node scripts/verify-browser.mjs",
+    "test:worker": "node --import ./scripts/sites-env.mjs scripts/verify-compiled-worker.mjs",
     "check:staging": "node scripts/check-staging-release.mjs",
     "check:deployment": "node scripts/check-deployment.mjs"
   },

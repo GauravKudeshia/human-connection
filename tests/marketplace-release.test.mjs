@@ -47,7 +47,15 @@ function smokeFixture({ deployedRelease = release, publicStaff = false, wrongRed
     if (health) return health;
     const redirect = stagingDemoRedirect(request, "staging");
     if (redirect) return wrongRedirect ? new Response(null, { status: 302, headers: { location: "https://evil.invalid", "cache-control": "no-store" } }) : redirect;
-    if (["/beta", "/host/login", "/admin/login"].includes(url.pathname)) return new Response("<!doctype html><title>Fixture</title>", { headers: { "content-type": "text/html" } });
+    if (["/beta", "/host/login", "/admin/login"].includes(url.pathname))
+      return new Response("<!doctype html><title>Fixture</title>", { headers: {
+        "content-type": "text/html", "content-security-policy": "frame-ancestors 'none'",
+        "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
+      } });
+    if (url.pathname === "/api/marketplace/auth/callback" && request.headers.get("accept") === "text/html")
+      return new Response('<a href="/beta">Return</a>', { status: 401, headers: {
+        "content-type": "text/html", "referrer-policy": "no-referrer",
+      } });
     if (url.pathname === "/api/marketplace/auth/session") return Response.json({ configured: true, authenticated: false, user: null, publicConfig: { walletSimulation: true } }, { headers: { "cache-control": "no-store" } });
     if (url.pathname === "/api/marketplace/auth/login") return new Response(null, { status: 302, headers: {
       location: "https://identity.example.com/authorize?" + new URLSearchParams({ response_type: "code", code_challenge_method: "S256", redirect_uri: url.origin + "/api/marketplace/auth/callback", state: "private-state", nonce: "private-nonce" }),
@@ -60,7 +68,7 @@ test("deployment smoke checks actual status, release, redirect and anonymous bou
   const result = await checkDeployment({ origin: "https://app.example.com", release, authStart: true, fetcher: smokeFixture() });
   assert.equal(result.passed, true);
   assert.equal(result.productionReady, false);
-  assert.equal(result.checks.length, 10);
+  assert.equal(result.checks.length, 12);
   assert(!JSON.stringify(result).includes("private-"));
   assert(!JSON.stringify(result).includes("must-never-appear"));
 });

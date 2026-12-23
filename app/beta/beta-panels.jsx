@@ -60,7 +60,7 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
     api,
     application ? "my-intros" : null,
     null,
-    revision,
+    applicationRevision,
   );
   const { data: earnings } = useResource(api, isHost ? "host-earnings" : null, null, revision);
   const {
@@ -154,6 +154,7 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
       form.reset();
       setConsent(false);
       setTranscript("");
+      setApplicationRetry((count) => count + 1);
       setUploadNotice("Your introduction is submitted for review.");
     } catch (issue) {
       setUploadError(issue.message);
@@ -1082,6 +1083,7 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
   const isPricingQueue = ["pricing-applications", "pricing-appeals"].includes(resource);
   const workQueueLabel = {
     refunds: "refunds", applications: "applications", privacy: "privacy requests",
+    intros: "introductions", photos: "photos", appeals: "appeals",
     accounts: "accounts", "booking-oversight": "bookings", availability: "hosts",
   }[resource];
   const isPaged = isSafety || isWrittenReview || isPricingQueue || Boolean(workQueueLabel);
