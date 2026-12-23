@@ -16,7 +16,16 @@ const pair = await generateKeyPair("RS256");
 const key = { ...await exportJWK(pair.publicKey), kid: "test", use: "sig", alg: "RS256" };
 const codes = new Map();
 const now = () => Math.floor(Date.now()/1000);
+const signingFixture = randomBytes(32).toString("base64");
+let listings = 0;
 async function provider(request) {
+  if (request.url === "https://api.daily.co/v1/webhooks") {
+    listings++;
+    assert.equal(request.method, "GET");
+    assert.equal(request.headers.get("authorization"), "Bearer synthetic-daily");
+    return Response.json([{url:origin+"/api/marketplace/daily-webhook",state:"ACTIVE",
+      failedCount:0,hmac:signingFixture,eventTypes:["participant.joined","participant.left"]}]);
+  }
   if (request.url === issuer + ".well-known/openid-configuration")
     return Response.json({ issuer, authorization_endpoint: issuer+"authorize", token_endpoint: issuer+"token" });
   if (request.url === issuer + "jwks") return Response.json({ keys: [key] });
@@ -37,12 +46,14 @@ const root = resolve("dist/server");
 const chunks = (await readdir(root, { recursive: true })).filter(p => p.endsWith(".js") && p !== "index.js");
 const mf = new Miniflare(convertV4MiniflareOptions({
   modulesRoot: root, modules: ["index.js", ...chunks].map(p => ({ type: "ESModule", path: resolve(root,p) })),
-  compatibilityDate: "2026-12-01", compatibilityFlags: ["nodejs_compat"],
+  compatibilityDate: "2026-11-10", compatibilityFlags: ["nodejs_compat","fetch_redirect_error"],
   d1Databases: ["MARKETPLACE_DB"], r2Buckets: ["MARKETPLACE_MEDIA"],
   bindings: {
     MARKETPLACE_MODE: "staging", HC_MARKETPLACE_ENABLED: "true", MARKETPLACE_APP_ORIGIN: origin,
     MARKETPLACE_BETA_ACCESS:"invite", MARKETPLACE_BETA_OWNER_EMAIL:"reviewer@example.test", MARKETPLACE_SAFETY_EMAIL:"reviewer@example.test",
     DAILY_ALLOW_TEST_ROOMS:"false", MARKETPLACE_GUEST_INVITATIONS_ENABLED:"false",
+    MARKETPLACE_RELEASE:"a".repeat(40), MARKETPLACE_CHECK_DAILY:"true",
+    DAILY_API_KEY:"synthetic-daily", DAILY_WEBHOOK_SECRET:signingFixture,
     MARKETPLACE_AUTH_CLIENT_ID: "fixture", MARKETPLACE_AUTH_ISSUER: issuer, MARKETPLACE_AUTH_JWKS_URL: issuer+"jwks",
     MARKETPLACE_SESSION_SECRET: randomBytes(32).toString("base64"), MARKETPLACE_WALLET_SIMULATION: "true",
   },
@@ -229,6 +240,10 @@ try {
   await db.prepare("UPDATE mp_beta_access SET expires_at=1 WHERE id=?").bind(pending.id).run();
   const worker = await mf.getWorker();
   await worker.scheduled({cron:"* * * * *"});
+  const daily = await db.prepare("SELECT result FROM mp_beta_provider_check WHERE provider='daily'").first();
+  assert.equal(daily?.result,"MATCHED");
+  assert.equal(listings,1);
+  console.log("Scheduled read-only webhook check passed against the local fixture.");
   assert.equal((await db.prepare("SELECT status FROM mp_maintenance_state WHERE name='marketplace'").first()).status,"PASSED");
   const expired = await db.prepare("SELECT email_hash,revoked_at FROM mp_beta_access WHERE id=?").bind(pending.id).first();
   assert.ok(expired.revoked_at);

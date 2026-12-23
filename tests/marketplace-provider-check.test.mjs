@@ -50,6 +50,13 @@ test("failed delivery, absent signatures and under-scoped callbacks never certif
     [()=>Response.json([{...webhook,hmac:"masked-value"}]),"KEY_MISMATCH"],
     [()=>Response.json([{...webhook,hmac:null}]),"SUBSCRIBED"],
     [()=>new Response("",{status:401}),"DENIED"],
+    [()=>Response.json({error:"authorization-header-error",info:"private"},{status:400}),"DENIED"],
+    [()=>new Response("private",{status:400}),"BAD_REQUEST"],
+    [()=>new Response("private",{status:404}),"UNSUPPORTED"],
+    [()=>new Response("private",{status:429}),"RATE_LIMITED"],
+    [()=>new Response("private"),"INVALID_RESPONSE"],
+    [()=>{throw new DOMException("private","TimeoutError");},"TIMEOUT"],
+    [()=>{throw new TypeError("private");},"NETWORK_ERROR"],
     [()=>{throw Error("private");},"UNAVAILABLE"],
   ]) {
     const config=setup(t);
@@ -57,5 +64,19 @@ test("failed delivery, absent signatures and under-scoped callbacks never certif
     const summary=await dailyCheckSummary(config.MARKETPLACE_DB,config);
     assert.equal(summary.status,expected);
     assert.equal(summary.detail.includes("private"),false);
+  }
+});
+test("the release can recover once from a transient error, never retry a rejection",async t=>{
+  for (const [responses,expected,calls] of [
+    [[503,200],"MATCHED",2], [[502,503],"PROVIDER_ERROR",2],
+    [[429],"RATE_LIMITED",1], [[403],"DENIED",1], [[400],"BAD_REQUEST",1],
+  ]) {
+    const config=setup(t);
+    let attempts=0;
+    const get=()=>Response.json([webhook],{status:responses[attempts++]});
+    await checkDailyRelease(config,Date.now,get);
+    await checkDailyRelease(config,Date.now,get);
+    assert.equal(attempts,calls);
+    assert.equal((await dailyCheckSummary(config.MARKETPLACE_DB,config)).status,expected);
   }
 });

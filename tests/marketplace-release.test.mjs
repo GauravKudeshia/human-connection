@@ -10,6 +10,7 @@ const secrets = ["MARKETPLACE_SESSION_SECRET", "MARKETPLACE_AUTH_CLIENT_SECRET"]
 function config() {
   return {
     name: "human-connection-staging", main: "dist/server/index.js", keep_vars: true,
+    compatibility_date:"2026-11-10", compatibility_flags:["nodejs_compat","fetch_redirect_error"],
     assets: { directory: "dist/client", run_worker_first: ["/", "/signin-with-chatgpt", "/healthz", "/api/*"] },
     d1_databases: [{ binding: "MARKETPLACE_DB", database_name: "hc-staging", database_id: "abcdef12-abcd-abcd-abcd-abcdef123456" }],
     r2_buckets: [{ binding: "MARKETPLACE_MEDIA", bucket_name: "hc-staging-introductions" }],
@@ -22,6 +23,15 @@ function config() {
   };
 }
 const validate = value => validateStagingRelease(value, { secretNames: secrets });
+test("provider redirect rejection works on the pinned runtime or a compatible later date", () => {
+  const candidate = config();
+  candidate.compatibility_flags = ["nodejs_compat"];
+  assert.ok(validate(candidate).failures.some(f=>f.code==="REDIRECT_MODE"));
+  candidate.compatibility_date = "2026-12-22";
+  assert.equal(validate(candidate).ok,true);
+  candidate.compatibility_flags.push("no_fetch_redirect_error");
+  assert.equal(validate(candidate).ok,false);
+});
 test("release check accepts an explicit staged candidate without calling it production ready", () => {
   assert.deepEqual(validate(config()), { ok: true, target: "staging", productionReady: false, failures: [] });
 });
