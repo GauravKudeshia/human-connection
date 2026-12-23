@@ -28,9 +28,9 @@ async function provider(request) {
   assert.equal(createHash("sha256").update(fields.get("code_verifier")).digest("base64url"), challenge);
   assert.equal(fields.get("redirect_uri"), origin + "/api/marketplace/auth/callback");
   const token = await new SignJWT({
-    email_verified: true, nonce, name: sub, amr: mfa ? ["mfa"] : ["pwd"], auth_time: now(),
+    email: sub.toLowerCase()+"@example.test", email_verified: true, nonce, name: sub, amr: mfa ? ["mfa"] : ["pwd"], auth_time: now(),
   }).setProtectedHeader({ alg:"RS256", kid:"test" }).setIssuer(issuer).setAudience("fixture")
-    .setSubject(sub).setIssuedAt().setExpirationTime(now()+1800).sign(pair.privateKey);
+    .setSubject("auth0|"+sub).setIssuedAt().setExpirationTime(now()+1800).sign(pair.privateKey);
   return Response.json({ id_token: token });
 }
 const root = resolve("dist/server");
@@ -41,6 +41,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   d1Databases: ["MARKETPLACE_DB"], r2Buckets: ["MARKETPLACE_MEDIA"],
   bindings: {
     MARKETPLACE_MODE: "staging", HC_MARKETPLACE_ENABLED: "true", MARKETPLACE_APP_ORIGIN: origin,
+    MARKETPLACE_BETA_ACCESS:"invite", MARKETPLACE_BETA_OWNER_EMAIL:"reviewer@example.test", MARKETPLACE_SAFETY_EMAIL:"reviewer@example.test",
+    DAILY_ALLOW_TEST_ROOMS:"false", MARKETPLACE_GUEST_INVITATIONS_ENABLED:"false",
     MARKETPLACE_AUTH_CLIENT_ID: "fixture", MARKETPLACE_AUTH_ISSUER: issuer, MARKETPLACE_AUTH_JWKS_URL: issuer+"jwks",
     MARKETPLACE_SESSION_SECRET: randomBytes(32).toString("base64"), MARKETPLACE_WALLET_SIMULATION: "true",
   },
@@ -48,7 +50,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
 }));
 const endpoint = "/api/marketplace";
 const send = (path, cookie = "", init = {}) => mf.dispatchFetch(origin + endpoint + path, {
-  redirect: "manual", ...init, headers: { cookie, origin, ...init.headers },
+  redirect: "manual", cf: { country: "US" }, ...init, headers: { cookie, origin, ...init.headers },
 });
 async function check(response, expected = 200) {
   if (response.status !== expected) {
@@ -98,18 +100,28 @@ async function verifyPlayback(cookie, path) {
   }
 }
 
-async function signIn(sub, workspace, mfa = false) {
+const jsonPost = body => ({ method:"POST", headers: { "content-type":"application/json", "idempotency-key":crypto.randomUUID() }, body:JSON.stringify(body) });
+async function issue(cookie, email) {
+  return (await (await check(await send("",cookie,jsonPost({action:"beta-invite",payload:{email}})))).json()).result;
+}
+async function signIn(sub, workspace, mfa = false, denied = false) {
   const login = await check(await send("/auth/login?workspace="+workspace),302);
   const params = new URL(login.headers.get("location")).searchParams;
   const code = crypto.randomUUID();
   codes.set(code, { sub, mfa, challenge: params.get("code_challenge"), nonce: params.get("nonce") });
   const callback = "/auth/callback?code="+code+"&state="+params.get("state");
   const transaction = login.headers.get("set-cookie").split(";")[0];
+  if (denied) return check(await send(callback,transaction),403);
   const result = await check(await send(callback, transaction),302);
   await check(await send(callback, transaction),401);
   const session = result.headers.getSetCookie().find(c => c.startsWith("hc_beta_session="));
   for (const attr of ["HttpOnly", "Secure", "SameSite=Lax"]) assert.ok(session.includes(attr));
   const cookie = session.split(";")[0];
+  await check(await send("?resource=me",cookie),403);
+  const sessionData = await (await check(await send("/auth/session",cookie))).json();
+  assert.equal(sessionData.needsAcceptance,true);
+  await check(await send("/auth/accept",cookie,jsonPost({adult:false,us:true,policyVersion:sessionData.publicConfig.betaPolicy})),400);
+  await check(await send("/auth/accept",cookie,jsonPost({adult:true,us:true,policyVersion:sessionData.publicConfig.betaPolicy})));
   const me = await (await check(await send("?resource=me", cookie))).json();
   assert.ok(me.data.id);
   return { cookie, id: me.data.id };
@@ -123,13 +135,22 @@ try {
   console.log("Migrated disposable D1 with all", marketplaceMigrations.length, "migrations.");
   const cancel = await check(await send("/auth/callback?error=access_denied", "", { headers: { accept: "text/html" } }),401);
   assert.match(await cancel.text(), /Return to Stay a Sec/);
+  await signIn("Outsider","customer",false,true);
+  await signIn("Reviewer","staff",false,true);
+  const reviewer = await signIn("Reviewer", "staff", true);
+  const hostAccess = await issue(reviewer.cookie,"host@example.test");
+  await issue(reviewer.cookie,"customer@example.test");
   const host = await signIn("Host", "host");
   const customer = await signIn("Customer", "customer");
-  const reviewer = await signIn("Reviewer", "staff", true);
+  await check(await send("?resource=me",customer.cookie,{cf:{country:"CA"},headers:{"cf-ipcountry":"US"}}),403);
+  await check(await send("/auth/session",customer.cookie,{cf:{country:"CA"}}),403);
+  await check(await send("?resource=beta-invites",customer.cookie),403);
+  await check(await send("?resource=beta-invites",reviewer.cookie));
+  console.log("Invitation, MFA, age, country and role checks passed.");
   console.log("Local OIDC with PKCE, signed tokens, replay rejection and role-specific sessions passed.");
   await db.prepare(`INSERT INTO mp_host_profiles(user_id,display_name,biography,languages,formats,styles,status,policy_version,training_version,created_at,updated_at)
-    VALUES(?,'Host','Test','["en"]','["video"]','[]','SUBMITTED','test','test',?,?)`).bind(host.id,Date.now(),Date.now()).run();
-  await db.prepare("INSERT INTO mp_user_roles VALUES(?,'host_reviewer')").bind(reviewer.id).run();
+    VALUES(?,'Host','Test','["en"]','["video"]','[]','SUBMITTED','beta-2026-11','beta-2026-11',?,?)`).bind(host.id,Date.now(),Date.now()).run();
+  assert.ok(hostAccess.id);
   const bytes = process.argv[2] ? await readFile(process.argv[2]) : Buffer.from("00000018667479706d703432", "hex");
   const upload = {
     method: "POST", headers: { "content-type":"application/json", "idempotency-key": crypto.randomUUID() },
@@ -161,12 +182,39 @@ try {
     else await result.body?.cancel();
   }));
   console.log("Concurrent media checks passed across three isolated identities.");
-  await check(await send("/auth/logout", host.cookie,{method:"POST"}));
+  const act = (person,action,payload) => send("",person.cookie,jsonPost({action,payload}));
+  const applications = (await (await check(await send("?resource=applications",reviewer.cookie))).json()).data;
+  assert.equal(applications[0].beta_only,1);
+  const approval = {hostId:host.id, status:"APPROVED",reason:"Synthetic independent review",version:applications[0].updated_at};
+  await check(await act(reviewer,"host-review",approval),400);
+  approval.betaConfirmed=true;
+  await check(await act(customer,"host-review",approval),403);
+  await check(await act(reviewer,"host-review",approval));
+  await check(await act(reviewer,"host-review",approval),409);
+  const languages = async () => (await (await check(await send("?resource=languages&experience=laugh&format=video",customer.cookie))).json()).data;
+  assert.deepEqual(await languages(),[]);
+  await check(await act(reviewer,"certify",{hostId:host.id,experience:"laugh",status:"APPROVED",rubric:"Synthetic",expiresAt:Date.now()+86400000}));
+  await check(await act(host,"heartbeat",{available:true}));
+  assert.equal((await languages())[0]?.availableNow,true);
+  assert.equal(await db.prepare("SELECT * FROM mp_host_verifications").first(),null);
+  console.log("Separate unpaid review, certification, language visibility and absence of payout eligibility passed.");
+  assert.equal((await languages()).length,1);
+  await check(await send("",reviewer.cookie,jsonPost({action:"beta-revoke",payload:{id:hostAccess.id}})));
   await check(await send(path,host.cookie),401);
+  assert.equal(await db.prepare("SELECT * FROM mp_beta_host_checks").first(),null);
+  assert.deepEqual(await languages(),[]);
+  await check(await send("/auth/logout", customer.cookie,{method:"POST"}));
+  await check(await send("?resource=me",customer.cookie),401);
+  await signIn("Host","host",false,true);
+  const pending = await issue(reviewer.cookie,"pending@example.test");
+  await db.prepare("UPDATE mp_beta_access SET expires_at=1 WHERE id=?").bind(pending.id).run();
   const worker = await mf.getWorker();
   await worker.scheduled({cron:"* * * * *"});
   assert.equal((await db.prepare("SELECT status FROM mp_maintenance_state WHERE name='marketplace'").first()).status,"PASSED");
-  console.log("Sign-out revocation and scheduled maintenance passed.");
+  const expired = await db.prepare("SELECT email_hash,revoked_at FROM mp_beta_access WHERE id=?").bind(pending.id).first();
+  assert.ok(expired.revoked_at);
+  assert.equal(expired.email_hash,null);
+  console.log("Sign-out, revocation, expiry cleanup and scheduled maintenance passed.");
 } finally {
   await mf.dispose();
 }

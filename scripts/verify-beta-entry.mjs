@@ -53,12 +53,16 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await launchBrowser();
 try {
-  for (const scenario of ["session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
+  for (const scenario of ["beta-invitations", "beta-acceptance", "session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
     const context = await browser.newContext({viewport: {width: 390, height: 844}});
     const privacy = scenario === "visit-forget-reload" ? await marketplaceFixture({hostCount: 0}) : null;
     try {
       let sessionCalls = 0;
       let profileCalls = 0;
+      let pending = scenario === "beta-acceptance";
+      const admin = scenario === "beta-invitations";
+      const entry = {id:"b3f43e3d-97ab-45bc-bb0e-0db9019cf53d",expires_at:Date.now()+604800000};
+      let allowed = false;
       const visitorActions = [];
       const visitor = privacy ? createVisitorHttp({storageFor: async () => ({db: privacy.db}), clock: privacy.clock}) : null;
       if (visitor) {
@@ -90,13 +94,38 @@ try {
         if (url.pathname === "/app.js") return route.fulfill({contentType: "application/javascript", body: bundle.text});
         if (url.pathname === "/moments/laugh.webp") return route.fulfill({contentType: "image/webp", body: portrait});
         if (url.pathname === "/api/marketplace/visitor" && visitor) return route.continue();
+        if (url.pathname === "/api/marketplace/auth/accept") {
+          assert.deepEqual(route.request().postDataJSON(),{adult:true,us:true,policyVersion:"test-version"});
+          pending=false;
+          return route.fulfill({json:{accepted:true}});
+        }
         if (url.pathname === "/api/marketplace/auth/session") {
           sessionCalls++;
+          if (admin) return route.fulfill({json:{configured:true,authenticated:true,publicConfig:{walletSimulation:true,inviteOnly:true}}});
+          if (pending) return route.fulfill({json:{configured:true,authenticated:true,needsAcceptance:true,
+            publicConfig:{walletSimulation:true,inviteOnly:true,betaPolicy:"test-version"}}});
           if (scenario === "session-503" && sessionCalls === 1) return route.fulfill({status: 503, json: {error: {message: "Service unavailable"}}});
           return route.fulfill({json: {configured: true, authenticated: scenario !== "session-503", publicConfig: {walletSimulation: true}}});
         }
         if (url.pathname === "/api/marketplace") {
           const resource = url.searchParams.get("resource");
+          if (admin) {
+            if (resource === "me") return route.fulfill({json:{data:{id:"test-staff",roles:["customer","admin","safety"],staffStepUp:true}}});
+            if (resource === "beta-invites") return route.fulfill({json:{data:{entries:allowed?[entry]:[],safetyContact:"owner@example.test"}}});
+            if (route.request().method()==="POST") {
+              const {action,payload}=route.request().postDataJSON();
+              if (action==="beta-invite") {
+                assert.equal(payload.email,"invitee@example.test");
+                allowed=true;
+                return route.fulfill({json:{result:entry}});
+              }
+              if (action==="beta-revoke") {
+                assert.equal(payload.id,entry.id);
+                allowed=false;
+                return route.fulfill({json:{result:{revoked:true}}});
+              }
+            }
+          }
           if (resource === "me") {
             profileCalls++;
             if (scenario === "profile-401") return route.fulfill({status: 401, body: "Session expired"});
@@ -110,7 +139,40 @@ try {
         return route.fulfill({status: 404, body: "Missing fixture route"});
       });
       await page.goto(origin + "/beta", {waitUntil: "load"});
-      if (scenario === "visit-forget-reload") {
+      if (admin) {
+        await page.getByRole("button",{name:"Operations",exact:true}).click();
+        await page.getByText("Manage private beta invitations").click();
+        const email=page.getByLabel("Tester email");
+        await email.fill("invitee@example.test");
+        await page.getByRole("button",{name:"Allow this email"}).click();
+        const revoke=page.getByRole("button",{name:"Revoke b3f43e3d"});
+        await revoke.waitFor({state:"visible"});
+        assert.equal(await email.inputValue(),"");
+        assert.equal(await page.getByRole("link",{name:"the host studio"}).getAttribute("href"),"/host/login");
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await assertAccessibility(page,"manage-invitations");
+        await revoke.click();
+        await page.getByRole("button",{name:"Cancel",exact:true}).click();
+        assert.ok(allowed);
+        await revoke.click();
+        await page.getByRole("button",{name:"Confirm revocation"}).click();
+        await page.getByText("Access revoked.").waitFor({state:"visible"});
+        assert.equal(allowed,false);
+        await revoke.waitFor({state:"detached"});
+      } else if (scenario === "beta-acceptance") {
+        const enter=page.getByRole("button",{name:"Enter the private beta"});
+        await enter.waitFor({state:"visible"});
+        await assertAccessibility(page,scenario+"-pending");
+        await page.locator("input[name=adult]").check();
+        await enter.click();
+        assert.ok(pending);
+        assert.equal(profileCalls,0);
+        await page.locator("input[name=us]").check();
+        await enter.click();
+        await page.getByRole("navigation",{name:"Your workspace"}).waitFor({state:"visible"});
+        assert.equal(profileCalls,1);
+        assert.equal(pending,false);
+      } else if (scenario === "visit-forget-reload") {
         const checkbox = page.getByRole("checkbox", {name: "Allow optional measurement of this visit and experience selection"});
         await checkbox.waitFor({state: "visible"});
         await page.reload({waitUntil: "load"});

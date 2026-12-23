@@ -19,7 +19,7 @@ export default function BecomeAHostPage() {
         <section className="beta-card" aria-labelledby="host-application-steps">
           <h2 id="host-application-steps">How to apply</h2>
           <ol>
-            <li>Sign in with your Stay a Sec account.</li>
+            <li>Use your invited email to sign in. The private beta is limited to US participants.</li>
             <li>Tell us about your conversation styles, topics and spoken languages.</li>
             <li>Submit your profile, then add a photo and short introduction for review.</li>
           </ol>

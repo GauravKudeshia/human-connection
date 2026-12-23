@@ -16,6 +16,8 @@ function config() {
     triggers: { crons: ["* * * * *"] },
     observability: { enabled: true, head_sampling_rate: 0.1, redact_query_string: true, logs: { invocation_logs: false } },
     vars: { HC_MARKETPLACE_ENABLED: "true", MARKETPLACE_MODE: "staging", MARKETPLACE_WALLET_SIMULATION: "true", MARKETPLACE_RELEASE: release,
+      MARKETPLACE_BETA_ACCESS:"invite", MARKETPLACE_BETA_OWNER_EMAIL:"owner@example.test", MARKETPLACE_SAFETY_EMAIL:"safety@example.test",
+      DAILY_ALLOW_TEST_ROOMS:"false", MARKETPLACE_GUEST_INVITATIONS_ENABLED:"false",
       MARKETPLACE_APP_ORIGIN: "https://app.example.com", MARKETPLACE_AUTH_ISSUER: "https://identity.example.com/", MARKETPLACE_AUTH_JWKS_URL: "https://identity.example.com/jwks", MARKETPLACE_AUTH_CLIENT_ID: "test-client" },
   };
 }
@@ -56,7 +58,7 @@ function smokeFixture({ deployedRelease = release, publicStaff = false, wrongRed
       return new Response('<a href="/beta">Return</a>', { status: 401, headers: {
         "content-type": "text/html", "referrer-policy": "no-referrer",
       } });
-    if (url.pathname === "/api/marketplace/auth/session") return Response.json({ configured: true, authenticated: false, user: null, publicConfig: { walletSimulation: true } }, { headers: { "cache-control": "no-store" } });
+    if (url.pathname === "/api/marketplace/auth/session") return Response.json({ configured: true, authenticated: false, user: null, publicConfig: { walletSimulation: true, inviteOnly: true, guestInvitationsEnabled:false, betaPolicy:"private-us-adult-v1" } }, { headers: { "cache-control": "no-store" } });
     if (url.pathname === "/api/marketplace/auth/login") return new Response(null, { status: 302, headers: {
       location: "https://identity.example.com/authorize?" + new URLSearchParams({ response_type: "code", code_challenge_method: "S256", redirect_uri: url.origin + "/api/marketplace/auth/callback", state: "private-state", nonce: "private-nonce" }),
       "set-cookie": "hc_beta_oauth=private-cookie; HttpOnly; Secure; SameSite=Lax",

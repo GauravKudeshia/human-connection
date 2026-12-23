@@ -11,6 +11,10 @@
   "vars": {
     "HC_MARKETPLACE_ENABLED": "false",
     "MARKETPLACE_MODE": "staging",
+    "MARKETPLACE_BETA_ACCESS": "invite",
+    "MARKETPLACE_BETA_OWNER_EMAIL": "owner@example.invalid",
+    "MARKETPLACE_SAFETY_EMAIL": "safety@example.invalid",
+    "DAILY_ALLOW_TEST_ROOMS": "false",
     "MARKETPLACE_WALLET_SIMULATION": "false",
     "MARKETPLACE_GUEST_INVITATIONS_ENABLED": "false"
   },

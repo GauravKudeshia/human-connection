@@ -15,6 +15,7 @@ import { BETA_PRICE_POLICY } from "../../lib/marketplace/pricing.mjs";
 import { publicDemoUrl } from "../../lib/public-demo.mjs";
 import { createBetaApi, human, money } from "./beta-api.mjs";
 import { HostWorkspace, OperationsWorkspace, useResource } from "./beta-panels";
+import { Enrollment, InvitationManager } from "./beta-access";
 import BetaSession from "./beta-session";
 import BetaHostDiscovery from "./beta-discovery";
 import { ScheduledReservations } from "./beta-schedule";
@@ -65,7 +66,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const previousNavigation = useRef({ view, bookingId: selected?.id });
   function clearIdentity() {
     setAccessError(false);
-    setSession({ authenticated: false, configured: true });
+    setSession(current => ({ authenticated: false, configured: true, publicConfig: current?.publicConfig }));
     setMe(null);
     setSelected(null);
     storeBookingInUrl(null);
@@ -91,7 +92,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       .then(async (next) => {
         if (!active) return;
         setSession(next);
-        if (next.authenticated) {
+        if (next.authenticated && !next.needsAcceptance) {
           const returned = new URL(location.href);
           const bookingId = returned.searchParams.get("booking");
           if (bookingId) setSelected({ id: bookingId });
@@ -109,8 +110,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
           await refresh();
         }
       })
-      .catch(() => {
-        if (active) setAccessError(true);
+      .catch((issue) => {
+        if (active) setAccessError(issue.code === "US_ONLY" ? "country" : true);
       });
     return () => {
       active = false;
@@ -361,7 +362,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         {accessFailed ? (
           <section className="beta-card" aria-labelledby="beta-access-error">
             <h1 id="beta-access-error">We couldn’t open your workspace</h1>
-            <p role="alert">Try again to check your account and permissions.</p>
+            <p role="alert">{accessError === "country" ?
+              "The private beta is available within the United States. We couldn’t confirm a US connection." :
+              "Try again to check your account and permissions."}</p>
             <div className="beta-welcome-actions">
               <button
                 className="beta-primary"
@@ -377,6 +380,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
               )}
             </div>
           </section>
+        ) : session?.authenticated && session.needsAcceptance ? (
+          <Enrollment api={api} version={session.publicConfig.betaPolicy} onAccepted={()=>location.reload()}/>
         ) : !session || (session.authenticated && !me) ? (
           <section className="beta-card" aria-busy="true">
             <h1>Opening your space…</h1>
@@ -400,6 +405,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     ? "Sign in to apply or manage your hosting workspace."
                     : "Choose a story, try a game, or talk through your day. Set the pace and explore with a host who fits the moment."}
               </p>
+              {session.publicConfig?.inviteOnly && (
+                <p className="beta-small">Private beta · Use the verified email on your invitation. Access is limited to the United States.</p>
+              )}
               {workspace === "customer" && session.publicConfig?.walletSimulation && (
                 <p>Explore proposed rates with simulated funds. No real payment or call is available here.</p>
               )}
@@ -563,6 +571,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 me={me}
                 onSelect={openBooking}
               />
+            )}
+            {view === "operations" && roles.includes("admin") && me.staffStepUp && session.publicConfig?.inviteOnly && (
+              <InvitationManager api={api} run={run} busy={busy} revision={revision}/>
             )}
             {view === "operations" && (
               <OperationsWorkspace

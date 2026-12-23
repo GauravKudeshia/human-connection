@@ -1328,6 +1328,10 @@ function ReviewModeration({ record, run, busy }) {
 }
 
 function StaffRecord({ resource, record, run, busy }) {
+  const [checkedVersion, confirmReview] = useState(null);
+  const reviewKey = record.user_id + "/" + record.updated_at;
+  const betaReview = resource === "applications" && record.beta_only === 1;
+  const canApprove = ["SUBMITTED","IDENTITY_PENDING","REVIEW_PENDING"].includes(record.status);
   const [reason, setReason] = useState("");
   const [experience, setExperience] = useState("laugh");
   const [expiry, setExpiry] = useState(() =>
@@ -1344,7 +1348,7 @@ function StaffRecord({ resource, record, run, busy }) {
     decisions = [
       ["IDENTITY_PENDING", "Request identity review"],
       ["REVIEW_PENDING", "Review experience"],
-      ["APPROVED", "Approve profile"],
+      ["APPROVED", betaReview ? "Approve for unpaid beta" : "Approve profile"],
       ["REJECTED", "Reject"],
       ["SUSPENDED", "Suspend"],
     ];
@@ -1384,7 +1388,8 @@ function StaffRecord({ resource, record, run, busy }) {
     if (resource === "applications")
       return run(
         "host-review",
-        { hostId: record.user_id, status, reason },
+        { hostId: record.user_id, status, reason, ...(betaReview && status === "APPROVED" ?
+          { betaConfirmed: checkedVersion === reviewKey, version: record.updated_at } : {}) },
         "Host review saved.",
       );
     if (resource === "safety")
@@ -1502,6 +1507,14 @@ function StaffRecord({ resource, record, run, busy }) {
               />
             </label>
           )}
+          {betaReview && canApprove && (
+            <label className="beta-checkbox">
+              <input type="checkbox" checked={checkedVersion === reviewKey}
+                onChange={event=>confirmReview(event.target.checked ? reviewKey : null)} />
+              I independently checked identity, US residency, age 18+, training and audition for this unpaid simulation.
+              Keep ID details out of notes. Certify each experience separately.
+            </label>
+          )}
           <label>
             Decision explanation
             <textarea
@@ -1520,6 +1533,7 @@ function StaffRecord({ resource, record, run, busy }) {
                   busy ||
                   !reason.trim() ||
                   status === record.status ||
+                  (betaReview && status === "APPROVED" && (!canApprove || checkedVersion !== reviewKey)) ||
                   (resource === "intros" &&
                     status === "APPROVED" &&
                     (!durationConfirmed || (record.caption_language && !captionsConfirmed)))
@@ -1570,7 +1584,7 @@ function StaffRecord({ resource, record, run, busy }) {
             Refund remaining tip principal ({money(record.tip_remaining_cents)})
           </button>
         )}
-      {resource === "applications" && (
+      {resource === "applications" && !betaReview && (
         <form
           className="beta-certification"
           onSubmit={(event) => {

@@ -50,6 +50,9 @@ export function createBetaApi(fetcher = fetch, onUnauthorized = () => {}) {
   }
   return {
     session: () => request("/api/marketplace/auth/session"),
+    accept: payload => request("/api/marketplace/auth/accept", {
+      method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload),
+    }),
     async logout() {
       generation++;
       const result = await request("/api/marketplace/auth/logout", {

@@ -3,7 +3,8 @@ import { stagingDemoRedirect } from "../lib/public-demo.mjs";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { runMarketplaceMaintenance } from "../lib/marketplace/maintenance.mjs";
-import { protectWorkspace } from "../lib/marketplace/entry-response.mjs";
+import { protectWorkspace, signInFailurePage } from "../lib/marketplace/entry-response.mjs";
+import { betaBoundary } from "../lib/marketplace/beta-access.mjs";
 import { healthResponse } from "../lib/health.mjs";
 
 const worker = {
@@ -20,6 +21,8 @@ const worker = {
     if (health) return health;
     const demoRedirect = stagingDemoRedirect(request, config.MARKETPLACE_MODE);
     if (demoRedirect) return demoRedirect;
+    const denied = betaBoundary(request,config);
+    if (denied) return protectWorkspace(signInFailurePage(request,denied.status) ?? denied);
 
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and

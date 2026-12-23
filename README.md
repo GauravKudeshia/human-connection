@@ -1,5 +1,9 @@
 # Stay a Sec
 
+[Private US beta setup and audit](docs/PRIVATE-BETA.md) · [Administrator](https://human-connection-staging.kudeshiakudeshia.workers.dev/admin/login) · [Host studio](https://human-connection-staging.kudeshiakudeshia.workers.dev/host/login)
+
+The account workspace requires a personal invitation and a verified email. Calls and funds are simulated. The public demo has no connection to beta records.
+
 [December 23 readiness audit](docs/READINESS-2026-12-23.md) · [Account workspace](https://human-connection-staging.kudeshiakudeshia.workers.dev/beta) · [Previous staging release](docs/STAGING-RELEASE-2026-12-22.md)
 
 Use the account workspace for sign-in. The root and old sign-in bookmark lead to the fictional demo. The release check now verifies the exact build, sign-in recovery, locked-down workspaces, private media and anonymous access. Calls and wallet funds remain simulated.
