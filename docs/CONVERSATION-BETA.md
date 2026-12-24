@@ -30,6 +30,12 @@ Paired interactions reuse the activity polling endpoint. Only fixed option index
 
 The operator can turn on `MARKETPLACE_CHECK_DAILY` only in the isolated staging profile. The scheduled job claims one check per release, with recovery of an interrupted claim. Only timeouts, connection failures or server errors get one immediate retry. Authentication failures and rate limits stop the check. It uses the existing Daily binding for a read-only [webhook listing](https://docs.daily.co/openapi.json), accepts no user-supplied target and rejects redirects. It checks only the exact app callback and [attendance event configuration](https://docs.daily.co/reference/rest-api/webhooks). Only a result code, release identifier and timestamp are saved. No room is created. A matching result still needs an independently confirmed test delivery and authorized two-participant rehearsal.
 
+## Reading the Daily check
+
+- `NO_WEBHOOK` means that the credential worked and the returned list was empty. Confirm this is the dedicated project account before registering a callback. A registration sends [a signed verification request](https://docs.daily.co/reference/rest-api/webhooks) and subscribes to ongoing events. The automatic check never makes that change.
+- `OTHER_CALLBACK` and `DUPLICATE` mean the exact staging destination was absent or repeated. Never replace another application’s hook. `EVENTS` and `EXTRA_EVENTS` indicate that the event scope needs review. Limit the subscription to `participant.joined` and `participant.left`.
+- `MATCHED` describes configuration only. Keep real rooms off until the callback can verify a signed delivery and a separate two-person test has been authorized. A successful maintenance cycle alone says nothing about provider readiness.
+
 ## Evidence and open questions
 
 The pinned Workers runtime requires [fetch_redirect_error](https://developers.cloudflare.com/workers/runtime-apis/request/) for requests that block provider redirects. Without it, the compiled read-only check failed before any network call. The release validator checks the compatibility setting and the Worker test expects a single successful GET using a synthetic provider.

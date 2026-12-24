@@ -184,6 +184,16 @@ try {
         await sample.getByText(/You got it/).waitFor();
         await button("A planetarium").click();
         await sample.getByText(/Our guess/).waitFor();
+        await button("Laugh").click();
+        // A background tween leaves light labels on the previous light surface.
+        const unsafe = await sample.locator("button[aria-pressed]").evaluateAll(buttons =>
+          buttons.filter(button => {
+            const style = getComputedStyle(button);
+            return style.transitionProperty.split(/,\s*/).some(name=>["all","color","background","background-color"].includes(name))
+              && style.transitionDuration.split(/,\s*/).some(time=>parseFloat(time)>0);
+          }).map(button=>button.textContent));
+        assert.deepEqual(unsafe,[]);
+        await assertAccessibility(page,"solo starter after rapid style changes");
         await page.reload({waitUntil:"load"});
         await button("Entrance music").waitFor();
         assert.equal(await button("Entrance music").getAttribute("aria-pressed"),"false");

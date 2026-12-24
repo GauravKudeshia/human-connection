@@ -42,9 +42,11 @@ test("one read-only Daily check per beta release, no provider response or key st
 test("failed delivery, absent signatures and under-scoped callbacks never certify a call",async t=>{
   let index=0;
   for(const [result,expected] of [
-    [()=>Response.json([webhook,webhook]),"REVIEW"],
-    [()=>Response.json([{...webhook,eventTypes:["participant.left"]}]),"REVIEW"],
-    [()=>Response.json([{...webhook,url:app+"/other"}]),"REVIEW"],
+    [()=>Response.json([]),"NO_WEBHOOK"],
+    [()=>Response.json([webhook,webhook]),"DUPLICATE"],
+    [()=>Response.json([{...webhook,eventTypes:["participant.left"]}]),"EVENTS"],
+    [()=>Response.json([{...webhook,eventTypes:[...webhook.eventTypes,"meeting.started"]}]),"EXTRA_EVENTS"],
+    [()=>Response.json([{...webhook,url:app+"/other"}]),"OTHER_CALLBACK"],
     [()=>Response.json([{...webhook,state:"FAILED"}]),"INACTIVE"],
     [()=>Response.json([{...webhook,failedCount:2}]),"INACTIVE"],
     [()=>Response.json([{...webhook,hmac:"masked-value"}]),"KEY_MISMATCH"],

@@ -27,6 +27,10 @@
 .beta-shell button {
   cursor: pointer;
 }
+/* Update text and background together so a selected label stays readable. */
+.beta-shell button[aria-pressed] {
+  transition-property: transform;
+}
 .beta-shell button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
