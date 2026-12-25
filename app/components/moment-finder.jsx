@@ -85,9 +85,6 @@ export default function MomentFinder({
       )}
       {step === 1 && (
         <>
-          <p className="selected-experience">
-            {expName(preferences.experience)}
-          </p>
           <div className="style-grid" role="group" aria-label="Conversation style">
             {styles.map((item) => {
               const selected = !surpriseSelected && style?.id === item.id;
@@ -132,7 +129,7 @@ export default function MomentFinder({
             {(surpriseSelected || currentSuggestion?.reason === "no-fit") && (
               <p className="style-suggestion">
                 {surpriseSelected && (
-                  <strong>{expName(preferences.experience)} · {style.name}</strong>
+                  <strong>{style.name}</strong>
                 )}
                 {styleRecommendationMessages[currentSuggestion.reason]}
               </p>

@@ -24,32 +24,40 @@ const timeInZone = (at, timeZone) =>
     timeZone,
   }).format(at);
 
-export function ScheduledChooser({ api, run, busy, revision, preferences, hostId, query, onViewHost }) {
+export function ScheduledChooser({ api, run, busy, revision, preferences, hostId, query, onViewHost, walletSimulation, maxRateCents = 0 }) {
   const { data, error, loading } = useResource(api, "schedule-slots", null, revision, {
     ...preferences,
     ...(hostId ? { hostId } : {}),
     ...(query ? { query } : {}),
   });
   const heading = useId();
+  const slots = walletSimulation && maxRateCents
+    ? data?.slots.filter((slot) => (slot.rateCents ?? slot.priceCents) <= maxRateCents)
+    : data?.slots;
   return (
     <section aria-labelledby={heading}>
       <h2 id={heading}>Book for later</h2>
       <p className="beta-small">
-        Times are shown in your device’s time zone. Reserve a time for free. Sandbox checkout opens
-        when your host accepts your request after you check in.
+        Times are shown in your device’s time zone. Reserve a time for free.{" "}
+        {walletSimulation
+          ? "Approve the locked rate after check-in and host acceptance. You pay only for simulated connected time."
+          : "Sandbox checkout opens when your host accepts your request after you check in."}
       </p>
       {error && <p className="beta-alert" role="alert">{error}</p>}
       {loading && !data && <p role="status">Checking scheduled availability…</p>}
       {data?.slots.length === 0 && (
         <p className="beta-card">No scheduled times fit these choices. Try a different format, language or duration.</p>
       )}
+      {slots?.length === 0 && data?.slots.length > 0 && (
+        <p className="beta-card">No scheduled times fit your maximum per-minute rate.</p>
+      )}
       <div className="beta-booking-list">
-        {data?.slots.map((slot) => (
+        {slots?.map((slot) => (
           <article className="beta-card beta-booking-row" key={slot.id}>
             <div>
               <h3>{slot.hostName}</h3>
               <p>{dateInZone(slot.startsAt)}</p>
-              <p>{preferences.duration} minutes · {money(slot.priceCents)} test price</p>
+              <p>{walletSimulation && "Up to "}{preferences.duration} minutes · {walletSimulation ? `${money(slot.rateCents ?? slot.priceCents)} per minute · Simulated` : `${money(slot.priceCents)} test price`}</p>
               {onViewHost && <p className="beta-host-result-summary beta-wrap">{slot.biography}</p>}
               <p className="beta-small">{languageName(preferences.language)} · {human(preferences.format)}</p>
             </div>
@@ -73,7 +81,7 @@ export function ScheduledChooser({ api, run, busy, revision, preferences, hostId
                   {
                     ...preferences,
                     slotId: slot.id,
-                    expectedPriceCents: slot.priceCents,
+                    expectedPriceCents: slot.rateCents ?? slot.priceCents,
                     expectedCurrency: slot.currency,
                   },
                   "Time reserved. Find it under My sessions to check in.",
@@ -112,7 +120,10 @@ export function ScheduledReservations({ api, run, busy, revision, onSelect, host
               <p className="beta-status">{human(item.status)}</p>
               <h3>{hostView ? item.customerName : item.hostName}</h3>
               <p>{dateInZone(item.startsAt)}</p>
-              <p>{item.duration} minutes · {human(item.format)} · {languageName(item.language)} · {money(item.priceCents)} test price</p>
+              <p>
+                {item.model === "metered-wallet" && "Up to "}{item.duration} minutes · {human(item.format)} · {languageName(item.language)} ·{" "}
+                {item.model === "metered-wallet" ? `${money(item.rateCents ?? item.priceCents)} per minute · Simulated` : `${money(item.priceCents)} test price`}
+              </p>
               {item.status === "SCHEDULED" && (
                 <p className="beta-small">
                   Check-in {dateInZone(item.checkInFrom)} to {timeInZone(item.checkInUntil)}

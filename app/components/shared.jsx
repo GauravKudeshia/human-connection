@@ -20,8 +20,9 @@ export const fmtTime = (seconds) =>
 export function Mark() {
   return (
     <svg viewBox="0 0 44 44" fill="none" aria-hidden="true">
-      <ellipse cx="17" cy="22" rx="9" ry="14" transform="rotate(-30 17 22)" />
-      <ellipse cx="27" cy="22" rx="9" ry="14" transform="rotate(30 27 22)" />
+      <circle cx="22" cy="22" r="18" />
+      <path d="M13 17.5h.1M29 17.5h.1" strokeLinecap="round" strokeWidth="4" />
+      <path d="M13.5 25c1.8 5.1 5.5 7.5 8.5 7.5s6.7-2.4 8.5-7.5" strokeLinecap="round" />
     </svg>
   );
 }

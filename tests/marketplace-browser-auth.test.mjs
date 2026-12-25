@@ -11,7 +11,7 @@ const jwk = {
   use: "sig",
   alg: "RS256",
 };
-async function fixture() {
+async function fixture({ subject = "test-member", azp } = {}) {
   const db = sqliteD1();
   let now = start,
     nonce,
@@ -54,6 +54,7 @@ async function fixture() {
     );
     const idToken = await new SignJWT({
       email_verified: true,
+      azp,
       name: "Test member",
       nonce: wrongNonce ? "wrong" : nonce,
       amr: ["mfa"],
@@ -62,7 +63,7 @@ async function fixture() {
       .setProtectedHeader({ alg: "RS256", kid: "tenant" })
       .setIssuer(config.MARKETPLACE_AUTH_ISSUER)
       .setAudience("client")
-      .setSubject("test-member")
+      .setSubject(subject)
       .setExpirationTime(start / 1000 + 3600)
       .sign(pair.privateKey);
     return Response.json({
@@ -77,6 +78,8 @@ async function fixture() {
         "https://hc.example.test/api/marketplace/auth/login?" + query,
       ),
     );
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     const url = new URL(response.headers.get("location"));
     nonce = url.searchParams.get("nonce");
     challenge = url.searchParams.get("code_challenge");
@@ -97,6 +100,7 @@ async function fixture() {
     db,
     auth,
     config,
+    fetcher,
     login,
     callback,
     advance(ms) {
@@ -108,6 +112,35 @@ async function fixture() {
     calls: () => tokenCalls,
   };
 }
+
+test("login rejects a mismatched authorized party or missing identity", async t => {
+  for (const args of [{ subject: " " }, { azp: "another-application" }]) {
+    const f = await fixture(args);
+    t.after(() => f.db.close());
+    const tx = await f.login();
+    await assert.rejects(() => f.callback(tx), { status: 401 });
+    assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_users").get().n, 0);
+  }
+});
+
+test("ambiguous callback parameters and mismatched provider origins fail before token exchange", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const suffix of ["&code=second","&state=second"]) {
+    const { state, cookie } = await f.login();
+    await assert.rejects(() => f.callback({ state: state + suffix, cookie }), { status: 401 });
+  }
+  assert.equal(f.calls(), 0);
+  for (const field of ["authorization_endpoint","token_endpoint"]) {
+    const auth = createBrowserAuth(f.db, f.config, {
+      clock: () => start,
+      fetcher: async (input) => Response.json({
+        ...await (await f.fetcher(input)).json(), [field]: "https://unrelated.example.test/endpoint",
+      }),
+    });
+    await assert.rejects(() => auth.login(new Request("https://hc.example.test/api/marketplace/auth/login")), { status: 503 });
+  }
+});
 
 test("separate workspaces return only to fixed same-origin pages and staff requests MFA", async (t) => {
   const f = await fixture();
@@ -127,6 +160,7 @@ test("browser login uses PKCE and a single-use nonce, then issues an encrypted r
   t.after(() => f.db.close());
   const tx = await f.login(),
     response = await f.callback(tx);
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   const sessionCookie = response.headers
     .getSetCookie()
     .find((c) => c.startsWith("hc_beta_session="));
@@ -153,12 +187,25 @@ test("browser login uses PKCE and a single-use nonce, then issues an encrypted r
       headers: { Cookie: sessionCookie, Origin: "https://hc.example.test" },
     },
   );
-  await f.auth.logout(logout);
+  const signedOut = await f.auth.logout(logout);
+  assert.equal(signedOut.headers.get("referrer-policy"), "no-referrer");
   await assert.rejects(
     () => f.auth.identity(request),
     (e) => e.status === 401,
   );
 });
+test("sign-out cancels an unfinished login and clears both cookies", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const pending = await f.login();
+  const response = await f.auth.logout(new Request(f.config.MARKETPLACE_APP_ORIGIN+"/api/marketplace/auth/logout", {
+    method: "POST", headers: { Cookie: pending.cookie, Origin: f.config.MARKETPLACE_APP_ORIGIN },
+  }));
+  assert.equal(response.headers.getSetCookie().filter(c => c.includes("Max-Age=0")).length, 2);
+  await assert.rejects(() => f.callback(pending), { status: 401 });
+  assert.equal(f.calls(), 0);
+});
+
 test("callback state, browser binding, nonce and expiry are checked before a session is granted", async (t) => {
   const f = await fixture();
   t.after(() => f.db.close());
@@ -202,4 +249,53 @@ test("sign-out rejects a foreign origin and missing auth configuration fails clo
     () => auth.login(new Request("https://hc.example.test")),
     (e) => e.status === 503,
   );
+});
+
+test("identity discovery failures return a safe retryable error without creating a transaction", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const fetcher of [
+    async () => { throw Error("private upstream URL or credential"); },
+    async () => { throw new DOMException("Timed out", "TimeoutError"); },
+    async () => new Response("provider outage", { status: 503 }),
+    async () => new Response("invalid JSON"),
+    async () => Response.json(null),
+  ]) {
+    const auth = createBrowserAuth(f.db, f.config, { fetcher });
+    await assert.rejects(auth.login(new Request("https://hc.example.test/api/marketplace/auth/login")), error => {
+      assert.equal(error.status, 503);
+      assert.equal(error.code, "AUTH_UNAVAILABLE");
+      assert(!error.message.includes("private"));
+      return true;
+    });
+  }
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_auth_transactions").get().n, 0);
+});
+
+test("malformed identity metadata fails closed with a configuration error", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const request = new Request("https://hc.example.test/api/marketplace/auth/login");
+  const invalidIssuer = createBrowserAuth(f.db, { ...f.config, MARKETPLACE_AUTH_ISSUER: "invalid" });
+  await assert.rejects(invalidIssuer.login(request), { code: "AUTH_NOT_CONFIGURED", status: 503 });
+  const invalidEndpoint = createBrowserAuth(f.db, f.config, { fetcher: async () => Response.json({ issuer: f.config.MARKETPLACE_AUTH_ISSUER, authorization_endpoint: "invalid" }) });
+  await assert.rejects(invalidEndpoint.login(request), { code: "AUTH_NOT_CONFIGURED", status: 503 });
+});
+
+test("token provider outages create no session and consumed callbacks cannot be replayed", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  for (const tokenResponse of [
+    async () => { throw Error("private upstream credentials"); },
+    async () => new Response("unavailable", { status: 503 }),
+    async () => new Response("rate limited", { status: 429 }),
+    async () => new Response("invalid JSON"),
+  ]) {
+    const tx = await f.login();
+    const auth = createBrowserAuth(f.db, f.config, { clock: () => start, fetcher: (url, options) => String(url).endsWith("/token") ? tokenResponse() : f.fetcher(url, options) });
+    const request = new Request("https://hc.example.test/api/marketplace/auth/callback?code=test-code&state=" + tx.state, { headers: { Cookie: tx.cookie } });
+    await assert.rejects(auth.callback(request), { code: "AUTH_UNAVAILABLE", status: 503 });
+    await assert.rejects(auth.callback(request), { code: "UNAUTHENTICATED", status: 401 });
+  }
+  assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_auth_sessions").get().n, 0);
 });

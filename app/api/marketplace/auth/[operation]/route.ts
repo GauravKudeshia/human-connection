@@ -6,7 +6,14 @@ import {
   createBrowserAuth,
   browserAuthConfigured,
 } from "../../../../../lib/marketplace/browser-auth.mjs";
+import { signInFailurePage } from "../../../../../lib/marketplace/entry-response.mjs";
+import { localMfa } from "../../../../../lib/marketplace/owner-mfa.mjs";
+import { factorFailure, factorPath } from "../../../../../lib/marketplace/mfa-page.mjs";
+import { acceptBeta, inviteOnly, version } from "../../../../../lib/marketplace/beta-access.mjs";
+import { createMarketplace } from "../../../../../lib/marketplace/store.mjs";
+import { boundedJson } from "../../../../../lib/marketplace/http-handlers.mjs";
 import { guestInvitationsEnabled } from "../../../../../lib/marketplace/guest-invitations.mjs";
+import { walletSimulationEnabled } from "../../../../../lib/marketplace/pricing.mjs";
 
 async function handle(request: Request) {
   const operation = new URL(request.url).pathname.split("/").at(-1);
@@ -17,7 +24,7 @@ async function handle(request: Request) {
     let user = null;
     if (configured && db) {
       try {
-        user = await createBrowserAuth(db, config).identity(request);
+        user = await createBrowserAuth(db, config).identity(request, true);
       } catch (error) {
         if (
           !(
@@ -34,8 +41,13 @@ async function handle(request: Request) {
       {
         configured,
         authenticated: !!user,
-        user,
+        user: user ? { subject:user.subject, displayName:user.displayName, stepUp:user.stepUp } : null,
+        needsAcceptance: !!(user && "needsAcceptance" in user && user.needsAcceptance),
         publicConfig: {
+          inviteOnly: inviteOnly(config),
+          staffAuthenticator: inviteOnly(config) && localMfa(config),
+          betaPolicy: version,
+          walletSimulation: config.HC_MARKETPLACE_ENABLED === "true" && walletSimulationEnabled(config),
           guestInvitationsEnabled: guestInvitationsEnabled(config),
           stripePublishableKey:
             typeof config.STRIPE_SANDBOX_PUBLISHABLE_KEY === "string" &&
@@ -59,6 +71,15 @@ async function handle(request: Request) {
     );
   const auth = createBrowserAuth(db, config);
   try {
+    if (operation === "accept" && inviteOnly(config) && request.method === "POST") {
+      if (request.headers.get("origin") !== new URL(request.url).origin ||
+          request.headers.get("content-type")?.split(";")[0] !== "application/json")
+        return Response.json({ error: { code:"ORIGIN_DENIED", message:"Use the beta enrollment page." } }, { status:403 });
+      const principal = await auth.identity(request,true);
+      const body = await boundedJson(request, 512);
+      return Response.json(await acceptBeta(db,createMarketplace(db),principal,body));
+    }
+    if (operation === "second-factor") return await auth.secondFactor(request);
     if (operation === "login" && request.method === "GET")
       return await auth.login(request);
     if (operation === "callback" && request.method === "GET")
@@ -73,5 +94,15 @@ async function handle(request: Request) {
     return marketplaceFailure(error);
   }
 }
-export const GET = handle;
-export const POST = handle;
+async function secureHandle(request: Request) {
+  const result = await handle(request).catch(marketplaceFailure);
+  const factor = new URL(request.url).pathname === factorPath;
+  const response = factor && result.status >= 400 && !result.headers.get("content-type")?.startsWith("text/html")
+    ? factorFailure(result.status) : signInFailurePage(request, result.status) ?? result;
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", factor ? "same-origin" : "no-referrer");
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  return response;
+}
+export const GET = secureHandle;
+export const POST = secureHandle;

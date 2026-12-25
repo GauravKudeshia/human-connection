@@ -20,6 +20,9 @@ test("Daily installs and recovers only rooms whose response confirms the pair ca
     [{ eject_at_room_exp: false }, true],
     [{ enable_knocking: true }, true],
     [{ enable_transcription_storage: true }, false],
+    [{ enable_screenshare: true }, true],
+    [{ enable_chat: true }, true],
+    [{ enable_recording: "cloud" }, false],
   ]) {
     const calls = [];
     let policy;

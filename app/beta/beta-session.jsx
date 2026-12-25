@@ -1,6 +1,8 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { activities, activityRounds } from "../../lib/activities.mjs";
+import { pickRounds } from "../../lib/conversation-cards.mjs";
+import { LivePace, PairedPick } from "./beta-conversation";
 import {
   bookableExperiences,
   experiences,
@@ -11,6 +13,7 @@ import { human, money } from "./beta-api.mjs";
 import { useResource } from "./beta-panels";
 import BetaInvite from "./beta-invite";
 import { languageName } from "../../lib/conversation-languages.mjs";
+import { WalletAuthorization, WalletConversation } from "./beta-wallet";
 
 export default function BetaSession({
   api,
@@ -29,12 +32,6 @@ export default function BetaSession({
     error,
     loading,
   } = useResource(api, "booking", bookingId, revision);
-  const { data: receipt, error: receiptError } = useResource(
-    api,
-    "receipt",
-    bookingId,
-    revision,
-  );
   const [payment, setPayment] = useState(null);
   const [reporting, setReporting] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -60,6 +57,13 @@ export default function BetaSession({
     canRepeatExperience &&
     (!quote?.style || stylesFor(booking.experience).some(({ id }) => id === quote.style));
   const customer = booking?.customer_id === me.id;
+  const metered = quote?.model === "metered-wallet";
+  const { data: receipt, error: receiptError } = useResource(
+    api,
+    metered || !booking ? null : "receipt",
+    bookingId,
+    revision,
+  );
   const inSession = ["READY", "LIVE"].includes(booking?.status);
   const terminal =
     booking &&
@@ -146,13 +150,13 @@ export default function BetaSession({
                 <p>With {booking.host_display_name}</p>
               )}
               <p>
-                {booking.duration} minutes · {human(booking.format)} ·{" "}
+                {metered && "Up to "}{booking.duration} minutes · {human(booking.format)} ·{" "}
                 {languageName(booking.language) || booking.language}
               </p>
               {quote?.style && <p>{styleName(quote.style)}</p>}
             </div>
             <span className="beta-session-price">
-              {money(booking.amount_cents)}
+              {metered ? `${money(quote.rateCents)} per minute · Simulated` : money(booking.amount_cents)}
             </span>
           </div>
           {booking.status === "REQUESTED" && (
@@ -251,13 +255,13 @@ export default function BetaSession({
               <h2>
                 {customer
                   ? "Your moment is reserved."
-                  : "Your guest is reviewing checkout."}
+                  : metered ? "Your customer is reviewing the simulated rate." : "Your guest is reviewing checkout."}
               </h2>
               <p>
-                Time to complete checkout{" "}
+                {metered ? "Time to approve the rate" : "Time to complete checkout"}{" "}
                 <RemainingTime deadline={booking.expires_at} />
               </p>
-              {quote && (
+              {quote && !metered && (
                 <dl className="beta-quote">
                   <div>
                     <dt>Experience</dt>
@@ -292,7 +296,10 @@ export default function BetaSession({
                   </div>
                 </dl>
               )}
-              {customer && (
+              {customer && metered && (
+                <WalletAuthorization api={api} run={run} busy={busy} revision={revision} booking={booking} quote={quote} />
+              )}
+              {customer && !metered && (
                 <>
                   <button
                     className="beta-primary"
@@ -330,7 +337,7 @@ export default function BetaSession({
                 onClose={() => setPayment(null)}
               />
             )}
-          {inSession && (
+          {inSession && !metered && (
             <MediaSession
               api={api}
               run={run}
@@ -345,7 +352,26 @@ export default function BetaSession({
               }}
             />
           )}
-          {booking.status === "LIVE" && publicConfig?.guestInvitationsEnabled === true && (
+          {metered && (inSession || terminal) && (
+            <WalletConversation
+              api={api}
+              run={run}
+              busy={busy}
+              booking={booking}
+              customer={customer}
+              terminal={terminal}
+              revision={revision}
+              guestInvitationsEnabled={publicConfig?.guestInvitationsEnabled === true}
+              renderActivity={() => (
+                <SharedActivity api={api} run={run} busy={busy} booking={booking} revision={revision} simulated customer={customer} />
+              )}
+              onReport={() => {
+                if (reporting) reportInput.current?.focus();
+                else setReporting(true);
+              }}
+            />
+          )}
+          {!metered && booking.status === "LIVE" && publicConfig?.guestInvitationsEnabled === true && (
             <BetaInvite
               api={api}
               run={run}
@@ -383,6 +409,8 @@ export default function BetaSession({
                         className="beta-secondary"
                         disabled={busy}
                         onClick={async () => {
+                          if (metered)
+                            void api.act("track", { name: "rebook_started", experience: booking.experience }).catch(() => {});
                           const result = await run("reserve", {
                             hostId: booking.host_id,
                             experience: booking.experience,
@@ -415,7 +443,7 @@ export default function BetaSession({
               </div>
             </div>
           )}
-          {customer && completed && (
+          {customer && (completed || metered && terminal) && (
             <>
               <SessionReview
                 key={bookingId}
@@ -425,7 +453,7 @@ export default function BetaSession({
                 bookingId={bookingId}
                 revision={revision}
               />
-              <div className="beta-card">
+              {!metered && <div className="beta-card">
                 <h2>An optional thank you</h2>
                 <label>
                   Tip in USD
@@ -452,11 +480,11 @@ export default function BetaSession({
                   allocated to the host. Processing costs are recorded
                   separately.
                 </p>
-              </div>
+              </div>}
             </>
           )}
           <section className="beta-card">
-            <h2>Receipt and support</h2>
+            <h2>{metered ? "Safety and support" : "Receipt and support"}</h2>
             {receiptError && <p>{receiptError}</p>}
             {receipt && <Receipt receipt={receipt} />}
             <div className="beta-actions">
@@ -650,11 +678,12 @@ function SessionReview({ api, run, busy, bookingId, revision }) {
   }
   if (error) return <p className="beta-alert" role="alert">{error}</p>;
   if (!data) return null;
-  if (!data.eligible && !review) return null;
-  if (!draft || !data.eligible)
+  const acceptsFeedback = data.eligible || data.privateEligible;
+  if (!acceptsFeedback && !review) return null;
+  if (!draft || !acceptsFeedback)
     return (
       <section className="beta-card">
-        <h2>Session review</h2>
+        <h2>{data.simulated ? "Feedback on the simulation" : "Session review"}</h2>
         {review && (
           <>
             {review.rating !== null && (
@@ -678,17 +707,17 @@ function SessionReview({ api, run, busy, bookingId, revision }) {
             )}
           </>
         )}
-        {data.eligible && (
+        {acceptsFeedback && (
           <button className="beta-secondary" onClick={startReview}>
-            {review ? "Edit review" : "Review this session"}
+            {review ? (data.simulated ? "Edit feedback" : "Edit review") : data.eligible ? "Review this session" : "Share private feedback"}
           </button>
         )}
       </section>
     );
-  const writtenChanged = draft.reviewText.trim() !== (review?.reviewText || "");
+  const writtenChanged = !data.simulated && draft.reviewText.trim() !== (review?.reviewText || "");
   const privateChanged = draft.privateFeedback.trim() !== (review?.privateFeedback || "");
   const writtenNeedsBoth = draft.reviewText.trim() && (!draft.rating || !draft.comfortRating);
-  const hasFeedback = draft.rating || draft.comfortRating || draft.worthIt || writtenChanged || privateChanged;
+  const hasFeedback = (data.eligible && (draft.rating || draft.comfortRating || draft.worthIt || writtenChanged)) || privateChanged;
   return (
     <form
       className="beta-card"
@@ -698,9 +727,9 @@ function SessionReview({ api, run, busy, bookingId, revision }) {
           "review",
           {
             bookingId,
-            ...(draft.rating ? { rating: Number(draft.rating) } : {}),
-            ...(draft.comfortRating ? { comfortRating: Number(draft.comfortRating) } : {}),
-            ...(draft.worthIt ? { worthIt: draft.worthIt === "yes" } : {}),
+            ...(data.eligible && draft.rating ? { rating: Number(draft.rating) } : {}),
+            ...(data.eligible && draft.comfortRating ? { comfortRating: Number(draft.comfortRating) } : {}),
+            ...(data.eligible && draft.worthIt ? { worthIt: draft.worthIt === "yes" } : {}),
             ...(writtenChanged ? { reviewText: draft.reviewText } : {}),
             ...(privateChanged ? { privateFeedback: draft.privateFeedback } : {}),
           },
@@ -709,8 +738,9 @@ function SessionReview({ api, run, busy, bookingId, revision }) {
         if (result?.saved) setDraft(null);
       }}
     >
-      <h2>Review this session</h2>
-      <div className="beta-form-grid">
+      <h2>{data.eligible ? "Review this session" : "Share private feedback"}</h2>
+      {data.simulated && <p className="beta-small">Feedback on simulated conversations remains separate from real customer reviews.</p>}
+      {data.eligible && <div className="beta-form-grid">
         {[
           ["Conversation Quality", "How would you rate the quality of your conversation?", "rating"],
           ["Comfort & Respect", "How comfortable and respected did you feel?", "comfortRating"],
@@ -728,25 +758,29 @@ function SessionReview({ api, run, busy, bookingId, revision }) {
             </select>
           </label>
         ))}
-      </div>
-      <label>
-        Would you like to share anything about your experience? (optional)
-        <textarea {...bind("reviewText")} maxLength={1000} />
-      </label>
-      <p className="beta-small">
-        Written reviews require both ratings. Approved reviews can appear on the
-        host profile without your name. Leave out names and private details.
-      </p>
-      <details>
+      </div>}
+      {!data.simulated && (
+        <>
+          <label>
+            Would you like to share anything about your experience? (optional)
+            <textarea {...bind("reviewText")} maxLength={1000} />
+          </label>
+          <p className="beta-small">
+            Written reviews require both ratings. Approved reviews can appear on the
+            host profile without your name. Leave out names and private details.
+          </p>
+        </>
+      )}
+      <details open={!data.eligible || undefined}>
         <summary>Private feedback</summary>
-        <label>
+        {data.eligible && <label>
           Was this experience worth what you paid?
           <select {...bind("worthIt")}>
             <option value="">Skip this question</option>
             <option value="yes">Yes</option>
             <option value="no">No</option>
           </select>
-        </label>
+        </label>}
         <label>
           Private quality feedback (optional)
           <textarea {...bind("privateFeedback")} maxLength={1000} />
@@ -1083,7 +1117,7 @@ function MediaSession({
     </section>
   );
 }
-function SharedActivity({ api, run, busy, booking, revision }) {
+export function SharedActivity({ api, run, busy, booking, revision, simulated = false, customer = false }) {
   const { data: state, error } = useResource(
     api,
     "activity",
@@ -1093,7 +1127,11 @@ function SharedActivity({ api, run, busy, booking, revision }) {
     2500,
   );
   const selected = activities.find((item) => item.id === state?.activity_id);
-  const rounds = selected ? activityRounds(selected) : [];
+  const paired = simulated && selected && pickRounds(selected.id);
+  const rounds = paired || (selected ? activityRounds(selected) : []);
+  const sendChoice = (operation, choice) => run("activity", {
+    bookingId:booking.id, operation, choice, revision:state?.revision ?? 0,
+  });
   const round = rounds[state?.prompt_index || 0];
   const change = (operation, activityId) =>
     run("activity", {
@@ -1104,6 +1142,10 @@ function SharedActivity({ api, run, busy, booking, revision }) {
     });
   return (
     <section className="beta-shared-activity">
+      {simulated && booking.experience === "hear" && (
+        <LivePace customer={customer} value={state?.pace} disabled={busy || Boolean(error)}
+          onChoose={choice=>sendChoice("pace",choice)}/>
+      )}
       <h3>A little shared detour</h3>
       <p className="beta-small">
         Both participants see the saved activity state. Participation is
@@ -1138,6 +1180,8 @@ function SharedActivity({ api, run, busy, booking, revision }) {
               </p>
             )}
           </div>
+          {paired && !state.completed && <PairedPick card={round} turn={state.turn}
+            disabled={busy || Boolean(error) || !state.turn} onPick={choice=>sendChoice("pick",choice)}/>}
           <div className="beta-actions">
             {round.answer && !state.answer_revealed && (
               <button
@@ -1154,7 +1198,7 @@ function SharedActivity({ api, run, busy, booking, revision }) {
                 disabled={busy || state.completed === 1}
                 onClick={() => change("advance")}
               >
-                Next prompt
+                {paired && state.turn?.other == null ? "Skip card" : "Next prompt"}
               </button>
             )}
             <button

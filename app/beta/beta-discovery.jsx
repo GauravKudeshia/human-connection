@@ -40,7 +40,18 @@ function HostPortrait({ host }) {
   );
 }
 
-function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequest, schedule }) {
+function SimulatedRatings({ host }) {
+  const count = host.simulatedRatings?.eligibleReviews || 0;
+  return (
+    <p className="beta-small">
+      {count
+        ? `${count} simulated ${count === 1 ? "review" : "reviews"} · ${Number(host.simulatedRatings.averageRating).toFixed(2)} / 5`
+        : "No simulated reviews yet"}
+    </p>
+  );
+}
+
+function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequest, schedule, walletSimulation }) {
   const dialogRef = useRef(null);
   const bookingRef = useRef(null);
   const [bookingStatus, setBookingStatus] = useState(null);
@@ -125,14 +136,16 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
               )}
             </>
           )}
+          {walletSimulation && <SimulatedRatings host={host} />}
         </div>
         <section className="beta-card beta-host-booking" aria-label="Book this host" tabIndex={-1} ref={bookingRef}>
-          <h3>Book a test session</h3>
-          <p>{preferences.duration} minutes · {human(preferences.format)} · {languageName(preferences.language)}</p>
-          <p><strong>{money(BETA_PRICE_POLICY.prices[preferences.duration])}</strong></p>
+          <h3>{walletSimulation ? "Book a simulated conversation" : "Book a test session"}</h3>
+          <p>{walletSimulation && "Up to "}{preferences.duration} minutes · {human(preferences.format)} · {languageName(preferences.language)}</p>
+          <p><strong>{walletSimulation ? `${money(host.rateCents ?? 29)} per minute` : money(BETA_PRICE_POLICY.prices[preferences.duration])}</strong></p>
+          {walletSimulation && <p className="beta-small">{human(host.pricingTier || "STARTER")} host · Simulated rate</p>}
           {immediate && (
             <>
-              <p className="beta-small">Availability is checked again when you request. The host confirms before test checkout.</p>
+              <p className="beta-small">{walletSimulation ? "Confirm the rate after your host accepts. Charges only reflect connected time." : "Availability is checked again when you request. The host confirms before test checkout."}</p>
               <button type="button" className="beta-primary" disabled={!canRequest} onClick={() => onRequest(host.user_id)}>
                 Request {host.display_name} now
               </button>
@@ -143,14 +156,14 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
               {bookingStatus.message}
             </p>
           )}
-          <ScheduledChooser {...schedule} run={reserveFutureTime} preferences={preferences} hostId={host.user_id} />
+          <ScheduledChooser {...schedule} run={reserveFutureTime} preferences={preferences} hostId={host.user_id} walletSimulation={walletSimulation} />
         </section>
       </div>
     </dialog>
   );
 }
 
-function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave }) {
+function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave, walletSimulation }) {
   const interests = storedList(host.interests);
   const styles = storedList(host.styles).map(styleName);
   const formats = storedList(host.formats).map(human).join(" · ");
@@ -169,7 +182,12 @@ function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave 
         {formats && " · " + formats}
       </p>
       {host.statistics && <ReviewScores statistics={host.statistics} />}
-      <p><strong>{money(BETA_PRICE_POLICY.prices[duration])}</strong> / {duration} min · Test price</p>
+      {walletSimulation && <SimulatedRatings host={host} />}
+      {walletSimulation ? (
+        <p><strong>{money(host.rateCents ?? 29)}</strong> per minute · {human(host.pricingTier || "STARTER")} · Simulated</p>
+      ) : (
+        <p><strong>{money(BETA_PRICE_POLICY.prices[duration])}</strong> / {duration} min · Test price</p>
+      )}
       <div className="beta-actions">
         <button type="button" className="beta-secondary" aria-label={`View profile for ${host.display_name}`} onClick={() => onView(host)}>
           View profile
@@ -185,7 +203,7 @@ function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave 
   );
 }
 
-function DiscoveryFilters({ draft, setDraft, onApply, currentMax }) {
+function DiscoveryFilters({ draft, setDraft, onApply, currentMax, walletSimulation }) {
   const details = useRef(null);
   function close() {
     details.current.open = false;
@@ -193,21 +211,22 @@ function DiscoveryFilters({ draft, setDraft, onApply, currentMax }) {
   }
   return (
     <details className="beta-discovery-filters" ref={details}>
-      <summary>Price and duration{currentMax ? ` · Up to ${money(currentMax)}` : ""}</summary>
+      <summary>{walletSimulation ? "Rate and availability" : "Price and duration"}{currentMax ? ` · Up to ${money(currentMax)}${walletSimulation ? " per minute" : ""}` : ""}</summary>
       <div className="beta-discovery-filter-fields">
         <label>
-          Duration
+          {walletSimulation ? "Availability window" : "Duration"}
           <select value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: Number(event.target.value) })}>
             {rates.map(([duration, price]) => (
-              <option key={duration} value={duration}>{duration} minutes · {money(price)}</option>
+              <option key={duration} value={duration}>{walletSimulation ? `Up to ${duration} minutes` : `${duration} minutes · ${money(price)}`}</option>
             ))}
           </select>
         </label>
         <label>
-          Maximum test price
+          {walletSimulation ? "Maximum simulated rate per minute" : "Maximum test price"}
           <select value={draft.max} onChange={(event) => setDraft({ ...draft, max: Number(event.target.value) })}>
             <option value={0}>Any price</option>
-            {rates.map(([, price]) => <option key={price} value={price}>{money(price)} or less</option>)}
+            {(walletSimulation ? [29, 40, 75, 100, 200, 500] : rates.map(([, price]) => price))
+              .map((price) => <option key={price} value={price}>{money(price)} or less</option>)}
           </select>
         </label>
         <label>
@@ -229,7 +248,7 @@ function DiscoveryFilters({ draft, setDraft, onApply, currentMax }) {
 
 export default function BetaHostDiscovery({
   api, run, busy, revision, hosts, searching, error, preferences, languages,
-  preferredHost, canRequest, onSearch, onTrack, onReserve,
+  preferredHost, canRequest, onSearch, onTrack, onReserve, walletSimulation,
 }) {
   const [period, setPeriod] = useState("now");
   const [typedQuery, setTypedQuery] = useState("");
@@ -244,7 +263,10 @@ export default function BetaHostDiscovery({
   const profileRequest = useRef({ version: 0 });
   const schedule = { api, run, busy, revision };
   const sessionPrice = BETA_PRICE_POLICY.prices[preferences.duration];
-  const priceFits = !max || sessionPrice <= max;
+  const priceFits = walletSimulation || !max || sessionPrice <= max;
+  const shownHosts = walletSimulation && max
+    ? hosts?.filter((host) => (host.rateCents ?? 29) <= max)
+    : hosts;
   const requestedLanguage = normalizeLanguageTag(preferences.language) || "";
   useEffect(() => {
     heading.current?.focus();
@@ -369,6 +391,7 @@ export default function BetaHostDiscovery({
           setDraft={setDraft}
           onApply={applyFilters}
           currentMax={max}
+          walletSimulation={walletSimulation}
         />
       </div>
       {profileMessage && (
@@ -388,6 +411,8 @@ export default function BetaHostDiscovery({
           hostId={preferredHost?.user_id}
           query={query}
           onViewHost={viewScheduledProfile}
+          walletSimulation={walletSimulation}
+          maxRateCents={max}
         />
       ) : (
         <>
@@ -398,22 +423,23 @@ export default function BetaHostDiscovery({
             </div>
           )}
           <p role="status" className="beta-small">
-            {searching ? "Checking host availability…" : hosts && `${hosts.length} available ${hosts.length === 1 ? "host" : "hosts"}`}
+            {searching ? "Checking host availability…" : shownHosts && `${shownHosts.length} available ${shownHosts.length === 1 ? "host" : "hosts"}`}
           </p>
-          {!searching && hosts?.length === 0 && (
+          {!searching && shownHosts?.length === 0 && (
             <div className="beta-card">
               <h3>No available hosts fit these choices</h3>
-              <p>Keep {languageName(preferences.language)} and check for future times, or change your search.</p>
+              <p>{max && walletSimulation && hosts?.length > 0 ? "Try changing your maximum per-minute rate." : `Keep ${languageName(preferences.language)} and check for future times, or change your search.`}</p>
               <button className="beta-secondary" type="button" onClick={checkFutureFromEmpty}>Check future times</button>
               <button className="beta-text" type="button" onClick={retrySearch}>Check again</button>
             </div>
           )}
           <div className="beta-host-grid" aria-busy={searching}>
-            {hosts?.map((host) => (
+            {shownHosts?.map((host) => (
               <ResultCard
                 key={host.user_id}
                 host={host}
                 duration={preferences.duration}
+                walletSimulation={walletSimulation}
                 busy={busy}
                 disabled={!canRequest}
                 onView={(host) => showProfile(host, true)}
@@ -433,6 +459,7 @@ export default function BetaHostDiscovery({
           onClose={() => setProfile(null)}
           onRequest={(hostId) => { setProfile(null); onReserve(hostId); }}
           schedule={schedule}
+          walletSimulation={walletSimulation}
         />
       )}
     </section>

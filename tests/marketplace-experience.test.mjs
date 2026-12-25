@@ -141,6 +141,21 @@ test("drafts preserve application choices without granting host eligibility", as
     (e) => e.code === "INVALID_STATE",
   );
 });
+test("failed photo writes stay private until cleaned and can retry with a fresh key", async t => {
+  const f = await marketplaceFixture();
+  t.after(() => f.db.close());
+  const actor = f.hosts[0];
+  const data = { bytes: png(), altText: "Test portrait", consent: true };
+  const bucket = { put: async () => { throw Error("retry"); }, get: () => assert.fail("failed media read"), delete: async () => {} };
+  const x = experience(f, bucket);
+  for (let i=0; i<2; i++) await assert.rejects(() => x.uploadPhoto(actor, data, "retry"), { code: "UPLOAD_FAILED" });
+  const [failed] = await x.photos(actor);
+  assert.equal(failed.status, "FAILED");
+  for (const who of [actor, f.reviewer]) await assert.rejects(() => x.photo(who, failed.id), { status: 404 });
+  bucket.put = async () => {};
+  assert.equal((await x.uploadPhoto(actor, data, "new-key")).status, "PENDING");
+});
+
 test("profile photo validates PNG, consent, review and visibility; repeated uploads are bounded", async (t) => {
   const f = await marketplaceFixture();
   t.after(() => f.db.close());

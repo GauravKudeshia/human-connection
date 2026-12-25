@@ -5,7 +5,7 @@ import "../beta.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Human Connection — Guest preview",
+  title: "Stay a Sec — Guest preview",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

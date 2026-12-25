@@ -12,11 +12,15 @@ import {
 import { styleRecommendationMessages } from "../../lib/style-recommendation.mjs";
 import { normalizeLanguageTag } from "../../lib/conversation-languages.mjs";
 import { BETA_PRICE_POLICY } from "../../lib/marketplace/pricing.mjs";
+import { publicDemoUrl } from "../../lib/public-demo.mjs";
 import { createBetaApi, human, money } from "./beta-api.mjs";
 import { HostWorkspace, OperationsWorkspace, useResource } from "./beta-panels";
+import { Enrollment, InvitationManager } from "./beta-access";
 import BetaSession from "./beta-session";
+import { ConversationSample, CustomerWelcome } from "./beta-conversation";
 import BetaHostDiscovery from "./beta-discovery";
 import { ScheduledReservations } from "./beta-schedule";
+import { WalletClosureNotice, WalletWorkspace } from "./beta-wallet";
 import {
   ClosureReceipt,
   PrivacyAccount,
@@ -32,7 +36,7 @@ const defaults = {
 };
 const staffRoles = ["admin", "host_reviewer", "safety", "finance"];
 const workspaceViews = { customer: "choose", host: "host", staff: "operations" };
-const independentActions = new Set(["end-session", "report", "block"]);
+const independentActions = new Set(["end-session", "wallet-end", "report", "block"]);
 const activeBookings = new Set(["REQUESTED", "ACCEPTED", "READY", "LIVE"]);
 
 function storeBookingInUrl(bookingId) {
@@ -44,6 +48,8 @@ function storeBookingInUrl(bookingId) {
 
 export default function BetaApp({ request = fetch, workspace = "customer" } = {}) {
   const [session, setSession] = useState(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [accessError, setAccessError] = useState(false);
   const [me, setMe] = useState(null);
   const [view, setView] = useState(workspaceViews[workspace]);
   const [preferences, setPreferences] = useState(defaults);
@@ -58,8 +64,10 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const independent = useRef(new Set());
   const identityRequests = useRef(0);
   const main = useRef(null);
+  const previousNavigation = useRef({ view, bookingId: selected?.id });
   function clearIdentity() {
-    setSession({ authenticated: false, configured: true });
+    setAccessError(false);
+    setSession(current => ({ authenticated: false, configured: true, publicConfig: current?.publicConfig }));
     setMe(null);
     setSelected(null);
     storeBookingInUrl(null);
@@ -71,6 +79,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const refresh = useCallback(async () => {
     const version = ++identityRequests.current;
     const identity = await api.read("me");
+    if (!identity?.id) throw new Error("Your account could not be loaded.");
     if (version === identityRequests.current) setMe(identity);
   }, [api]);
   const openBooking = useCallback((booking) => {
@@ -84,7 +93,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       .then(async (next) => {
         if (!active) return;
         setSession(next);
-        if (next.authenticated) {
+        if (next.authenticated && !next.needsAcceptance) {
           const returned = new URL(location.href);
           const bookingId = returned.searchParams.get("booking");
           if (bookingId) setSelected({ id: bookingId });
@@ -102,18 +111,21 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
           await refresh();
         }
       })
-      .catch((issue) => active && setError(issue.message));
+      .catch((issue) => {
+        if (active) setAccessError(issue.code === "US_ONLY" ? "country" : true);
+      });
     return () => {
       active = false;
     };
-  }, [api, refresh]);
+  }, [api, refresh, sessionAttempt]);
+  const profileLoaded = Boolean(me);
   useEffect(() => {
-    if (!session?.authenticated || view === "account") return;
+    if (!session?.authenticated || !profileLoaded || view === "account") return;
     const timer = setInterval(() => {
       void refresh().catch((issue) => setError(issue.message));
     }, 10000);
     return () => clearInterval(timer);
-  }, [session?.authenticated, refresh, view]);
+  }, [session?.authenticated, profileLoaded, refresh, view]);
   const hostAvailable = me?.hostAvailable === true;
   useEffect(() => {
     if (!hostAvailable) return;
@@ -146,6 +158,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     };
   }, [api, hostAvailable, refresh]);
   useEffect(() => {
+    const previous = previousNavigation.current;
+    if (previous.view === view && previous.bookingId === selected?.id) return;
+    previousNavigation.current = { view, bookingId: selected?.id };
     main.current?.focus();
   }, [view, selected?.id]);
   async function run(action, payload, message, { onError } = {}) {
@@ -192,6 +207,8 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     const experience = bookableExperiences.find(
       ({ id }) => id === booking.experience,
     );
+    if (me?.walletSimulation && experience)
+      void api.act("track", { name: "rebook_started", experience: experience.id }).catch(() => {});
     const style =
       experience &&
       stylesFor(experience.id).find(
@@ -207,10 +224,14 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     navigate("choose");
   }
   const roles = me?.roles || [];
+  const customerWallet = me?.walletSimulation && roles.includes("customer");
   const configured = session?.configured === true;
   const signedIn = session?.authenticated === true && me;
+  const accessFailed = accessError && (!session || session.authenticated);
   const staffAccess = roles.some((role) => staffRoles.includes(role));
   const staffWorkspace = workspace === "staff";
+  const welcome = workspace === "customer" && !session?.authenticated && configured &&
+    session.publicConfig?.inviteOnly && session.publicConfig?.walletSimulation && !accessFailed;
   const signIn = "/api/marketplace/auth/login?workspace=" + workspace;
   if (staffWorkspace && signedIn && (!staffAccess || !me.staffStepUp))
     return (
@@ -236,9 +257,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       </a>
       <header className="beta-header">
         <Link className="beta-brand" href="/beta">
-          human
-          <br />
-          connection<span>.</span>
+          stay a sec<span>.</span>
         </Link>
         {signedIn && (
           <nav aria-label="Your workspace">
@@ -254,6 +273,11 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             >
               My sessions
             </button>
+            {customerWallet && (
+              <button aria-current={view === "wallet" ? "page" : undefined} onClick={() => navigate("wallet")}>
+                Wallet
+              </button>
+            )}
             <button
               aria-current={view === "saved" ? "page" : undefined}
               onClick={() => navigate("saved")}
@@ -307,14 +331,17 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             Sign out
           </button>
         )}
+        {welcome && <span className="intro-badge">Private beta · US only</span>}
       </header>
+      {!welcome && <>
       <p className="beta-notice">
-        Staging workspace · Test payments only · Live host service is disabled
+        {me?.walletSimulation || session?.publicConfig?.walletSimulation ? "Staging simulator · Simulated wallet and calls" : "Staging workspace · Test payments only · Live host service is disabled"}
       </p>
       <div className="beta-service-note">
         Controlled beta workspace · Live service availability depends on
         approved hosts and configured providers.
       </div>
+      </>}
       <main id="beta-main" tabIndex={-1} ref={main}>
         {error && (
           <div className="beta-alert" role="alert">
@@ -338,44 +365,95 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
             onOpen={openBooking}
           />
         )}
-        {!session || (session.authenticated && !me && !error) ? (
+        {accessFailed ? (
+          <section className="beta-card" aria-labelledby="beta-access-error">
+            <h1 id="beta-access-error">We couldn’t open your workspace</h1>
+            <p role="alert">{accessError === "country" ?
+              "The private beta is available within the United States. We couldn’t confirm a US connection." :
+              "Try again to check your account and permissions."}</p>
+            <div className="beta-welcome-actions">
+              <button
+                className="beta-primary"
+                onClick={() => {
+                  setAccessError(false);
+                  setSessionAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Try again
+              </button>
+              {workspace === "customer" && (
+                <a className="beta-secondary" href={publicDemoUrl}>Try the interactive demo</a>
+              )}
+            </div>
+          </section>
+        ) : session?.authenticated && session.needsAcceptance ? (
+          <Enrollment api={api} version={session.publicConfig.betaPolicy} onAccepted={()=>location.reload()}/>
+        ) : !session || (session.authenticated && !me) ? (
           <section className="beta-card" aria-busy="true">
             <h1>Opening your space…</h1>
             <p>Your account and permissions are being checked.</p>
           </section>
+        ) : welcome ? (
+          <CustomerWelcome signIn={signIn}/>
         ) : !signedIn ? (
           <section className="beta-welcome">
             <div>
-              <p className="beta-eyebrow">SHORT, HOSTED HUMAN EXPERIENCES</p>
+              <p className="beta-eyebrow">YOUR MOMENT, YOUR WAY</p>
               <h1>
                 {staffWorkspace
                   ? "Staff sign-in"
                   : workspace === "host"
                     ? "Host studio"
-                    : <>A little human time,<br /><em>chosen by you.</em></>}
+                    : <>What sounds good<br /><em>right now?</em></>}
               </h1>
               <p>
                 {staffWorkspace
-                  ? "Use your assigned staff account and multi-factor sign-in."
+                  ? session.publicConfig?.staffAuthenticator
+                    ? "Use your verified email and password, then enter the code from Google Authenticator. Google social sign-in is unavailable for staff."
+                    : "Use your assigned staff account and multi-factor sign-in."
                   : workspace === "host"
                     ? "Sign in to apply or manage your hosting workspace."
-                    : "Choose a laugh, a listening ear, or a playful break with a human host."}
+                    : "Choose a story, try a game, or talk through your day. Set the pace and explore with a host who fits the moment."}
               </p>
+              {session.publicConfig?.inviteOnly && (
+                <p className="beta-small">Private beta · Use the verified email on your invitation. Access is limited to the United States.</p>
+              )}
+              {workspace === "customer" && session.publicConfig?.walletSimulation && (
+                <p>Explore proposed rates with simulated funds. No real payment or call is available here.</p>
+              )}
               {configured ? (
                 <>
-                  <button
-                    className="beta-primary"
-                    onClick={() =>
-                      location.assign(
-                        new URL(signIn, location.origin).href,
-                      )
-                    }
-                  >
-                    {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
-                  </button>
+                  <div className="beta-welcome-actions">
+                    <button
+                      className="beta-primary"
+                      onClick={() =>
+                        location.assign(
+                          new URL(signIn, location.origin).href,
+                        )
+                      }
+                    >
+                      {staffWorkspace ? "Staff sign-in" : "Sign in or create an account"}
+                    </button>
+                    {workspace === "customer" && (
+                      <a className="beta-secondary" href={publicDemoUrl}>
+                        Try the interactive demo
+                      </a>
+                    )}
+                  </div>
+                  {workspace === "customer" && (
+                    <p className="beta-small">
+                      The demo uses fictional hosts and simulated sessions. It
+                      does not place real calls or charge you.
+                    </p>
+                  )}
                   <p className="beta-small">
-                    Your sign-in provider also handles account recovery. Adults
-                    18+, U.S. only.
+                    {staffWorkspace && session.publicConfig?.staffAuthenticator
+                      ? "Keep your recovery codes somewhere safe in case you change phones."
+                      : "Your sign-in provider also handles account recovery."}
+                    Participation requirements are listed in the{" "}
+                    <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                      draft Terms of Service
+                    </a>.
                   </p>
                 </>
               ) : (
@@ -385,9 +463,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     explore the interactive demo while this workspace is
                     prepared.
                   </p>
-                  <Link className="beta-primary" href="/">
+                  <a className="beta-primary" href={publicDemoUrl}>
                     Explore the demo
-                  </Link>
+                  </a>
                 </>
               )}
             </div>
@@ -454,8 +532,12 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 onRepeat={repeat}
               />
             )}
+            {view === "wallet" && customerWallet && (
+              <WalletWorkspace api={api} run={run} busy={busy} revision={revision} />
+            )}
             {view === "account" && (
               <>
+                {customerWallet && <WalletClosureNotice api={api} revision={revision} onWallet={() => navigate("wallet")} />}
                 <PrivacyAccount api={api} />
                 <section className="beta-card" aria-labelledby="beta-account-host-heading">
                   <h2 id="beta-account-host-heading">{roles.includes("host") ? "Your host studio" : "Interested in hosting?"}</h2>
@@ -502,6 +584,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 onSelect={openBooking}
               />
             )}
+            {view === "operations" && roles.includes("admin") && me.staffStepUp && session.publicConfig?.inviteOnly && (
+              <InvitationManager api={api} run={run} busy={busy} revision={revision}/>
+            )}
             {view === "operations" && (
               <OperationsWorkspace
                 api={api}
@@ -509,15 +594,25 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 busy={busy}
                 revision={revision}
                 roles={roles}
+                walletSimulation={me.walletSimulation}
               />
             )}
           </>
         )}
       </main>
       <footer className="beta-footer">
-        <span>Adults 18+ · U.S. · Platonic, non-clinical experiences</span>
-        <Link href="/">Interactive demo</Link>
+        <span>Platonic, non-clinical conversations · Participation requirements are in the Terms</span>
+        <span>
+          A product of InsightBridge Ventures LLC ·{" "}
+          <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
+          <a href="tel:+12342829936">234-282-9936</a>
+        </span>
+        <a href={publicDemoUrl}>Interactive demo</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/pricing.html">Pricing preview</a>
         {workspace === "customer" && <Link href="/become-a-host">Become a host</Link>}
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html">Terms draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/privacy.html">Privacy draft</a>
+        <a href="https://gauravkudeshia.github.io/human-connection/policies/refunds.html">Refund draft</a>
         <span>
           Private calls use participant access. Recording is off by default.
         </span>
@@ -529,7 +624,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     </div>
   );
 }
-function CustomerChoice({
+export function CustomerChoice({
   api,
   run,
   me,
@@ -542,6 +637,7 @@ function CustomerChoice({
   onSelect,
   onExperienceSelected,
 }) {
+  const walletSimulation = me.walletSimulation === true;
   const { data: eligibility, error: eligibilityError } = useResource(
     api,
     "eligibility",
@@ -575,6 +671,7 @@ function CustomerChoice({
   const [suggestion, setSuggestion] = useState(null);
   const [suggestionNotice, setSuggestionNotice] = useState("");
   const choicesRef = useRef(null);
+  const formatRef = useRef(null);
   const previousExperience = useRef(preferences.experience);
   const searchVersion = useRef(0);
   const suggestionVersion = useRef(0);
@@ -587,7 +684,18 @@ function CustomerChoice({
   const selectedLanguage = languages?.find(
     ({ tag }) => tag === preferredLanguage,
   );
+  const noLanguageSupply = !loadingLanguages && !languageError && languages?.length === 0;
+  const alternateFormat = preferences.format === "video" ? "audio" : "video";
   const canMatchLanguage = selectedLanguage?.availableNow === true;
+  const languagePrompt = noLanguageSupply ? "No languages available" : "Choose a language";
+  let languageStatus = languageError;
+  if (loadingLanguages) {
+    languageStatus = "Checking which languages hosts offer…";
+  } else if (noLanguageSupply) {
+    languageStatus = `No approved hosts list a language for this ${preferences.format} experience. Try a different format or experience.`;
+  } else if (!languageError && selectedLanguage && !canMatchLanguage) {
+    languageStatus = "Hosts who speak this language are unavailable right now.";
+  }
   const eligible = me.eligible === true || eligibility?.eligible === true;
   const canBrowse =
     eligible &&
@@ -742,6 +850,7 @@ function CustomerChoice({
         <h1 ref={choicesRef} tabIndex={-1}>
           What do you feel like?
         </h1>
+        {walletSimulation && <p>Explore proposed rates with simulated funds. No real payment or call is available here.</p>}
         <div
           className="beta-experience-grid"
           role="group"
@@ -857,7 +966,7 @@ function CustomerChoice({
           </fieldset>
           <div className="beta-form-grid">
             <label>
-              Time
+              {walletSimulation ? "Availability window" : "Time"}
               <select
                 value={preferences.duration}
                 onChange={(event) =>
@@ -867,13 +976,14 @@ function CustomerChoice({
                   })
                 }
               >
-                <option value={15}>15 minutes</option>
-                <option value={30}>30 minutes</option>
+                <option value={15}>{walletSimulation ? "Up to 15 minutes" : "15 minutes"}</option>
+                <option value={30}>{walletSimulation ? "Up to 30 minutes" : "30 minutes"}</option>
               </select>
             </label>
             <label>
               Format
               <select
+                ref={formatRef}
                 value={preferences.format}
                 onChange={(event) =>
                   change({ ...preferences, format: event.target.value })
@@ -895,7 +1005,7 @@ function CustomerChoice({
                 }}
               >
                 <option value="" disabled>
-                  {loadingLanguages ? "Checking languages…" : "Choose a language"}
+                  {loadingLanguages ? "Checking languages…" : languagePrompt}
                 </option>
                 {languages?.map(({ tag, label, availableNow }) => (
                   <option key={tag} value={tag}>
@@ -911,19 +1021,32 @@ function CustomerChoice({
             and shared prompts are in English.
           </p>
           <div id="beta-language-status" className="beta-small" role="status">
-            {languageError ||
-              (languages?.length === 0
-                ? "Approved hosts haven’t listed a language for these choices yet."
-                : selectedLanguage && !canMatchLanguage
-                  ? "Hosts who speak this language are unavailable right now."
-                  : "")}
+            {languageStatus}
           </div>
+          {noLanguageSupply && (
+            <button
+              type="button"
+              className="beta-secondary"
+              onClick={() => {
+                formatRef.current?.focus();
+                change({ ...preferences, format: alternateFormat });
+              }}
+            >
+              Try {alternateFormat}
+            </button>
+          )}
+          {walletSimulation && (noLanguageSupply || (selectedLanguage && !canMatchLanguage)) && (
+            <div className="intro-while-waiting">
+              <p>While you wait, try a sample on your own. No booking or wallet balance needed.</p>
+              <ConversationSample key={experience.id} experience={experience.id}/>
+            </div>
+          )}
         </form>
         <div className="beta-card beta-choice-summary">
           <h2>Your session details</h2>
           <p>
-            {preferences.duration} minutes · {human(preferences.format)} ·{" "}
-            {selectedLanguage?.label || "Choose a language"}
+            {walletSimulation && "Up to "}{preferences.duration} minutes · {human(preferences.format)} ·{" "}
+            {selectedLanguage?.label || languagePrompt}
           </p>
           <p className="beta-small">
             {selectedStyle?.name ?? "Conversation style is optional."}
@@ -938,8 +1061,11 @@ function CustomerChoice({
                   onChange={(event) => setConsent(event.target.checked)}
                 />
                 <span>
-                  I am 18 or older, currently in the United States, and accept
-                  the adults-only, platonic, non-clinical beta boundaries.
+                  I meet the eligibility requirements in the{" "}
+                  <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
+                    draft Terms of Service
+                  </a>{" "}
+                  and accept the platonic, non-clinical beta boundaries.
                 </span>
               </label>
               <button
@@ -986,7 +1112,9 @@ function CustomerChoice({
             </button>
           )}
           <p className="beta-small">
-            {money(BETA_PRICE_POLICY.prices[preferences.duration])} test price. You’ll confirm the total after a host accepts. Searching and declines create no charge.
+            {walletSimulation
+              ? "Review the simulated rate before you begin. This preview counts connected time only; no real payment or call is available."
+              : `${money(BETA_PRICE_POLICY.prices[preferences.duration])} test price. You’ll confirm the total after a host accepts. Searching and declines create no charge.`}
           </p>
         </div>
       </div>
@@ -1026,6 +1154,7 @@ function CustomerChoice({
           error={searchError}
           preferences={preferences}
           languages={languages}
+          walletSimulation={walletSimulation}
           preferredHost={preferredHost}
           canRequest={canRequest}
           onSearch={searchDiscovery}
@@ -1061,9 +1190,9 @@ function BookingHistory({ api, run, busy, revision, onSelect, onRepeat }) {
               </h2>
               <p>
                 {new Date(booking.created_at).toLocaleString()} ·{" "}
-                {booking.duration} minutes · {human(booking.format)}
+                {booking.pricing_model === "metered-wallet" && "Up to "}{booking.duration} minutes · {human(booking.format)}
               </p>
-              <strong>{money(booking.amount_cents)}</strong>
+              <strong>{booking.pricing_model === "metered-wallet" ? `${money(booking.rate_cents)} per minute · Simulated` : money(booking.amount_cents)}</strong>
             </div>
             <div className="beta-actions">
               <button

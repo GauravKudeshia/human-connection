@@ -14,4 +14,13 @@ export const marketplaceMigrations = Object.freeze([
   "marketplace-guest-safeguards.sql",
   "marketplace-guest-report-operations.sql",
   "marketplace-intro-captions.sql",
+  "marketplace-wallet.sql",
+  "marketplace-pricing-tiers.sql",
+  "marketplace-wallet-guests.sql",
+  "marketplace-wallet-guarantees.sql",
+  "marketplace-maintenance.sql",
+  "marketplace-beta.sql",
+  "marketplace-turns.sql",
+  "marketplace-provider-check.sql",
+  "marketplace-owner-mfa.sql",
 ]);

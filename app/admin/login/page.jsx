@@ -2,7 +2,7 @@ import BetaApp from "../../beta/beta-app";
 import "../../beta/beta.css";
 
 export const metadata = {
-  title: "Staff sign-in · Human Connection",
+  title: "Staff sign-in · Stay a Sec",
   robots: { index: false, follow: false },
 };
 

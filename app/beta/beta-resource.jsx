@@ -13,6 +13,7 @@ export function useResource(
   const filterKey = JSON.stringify(filters || {});
   const resourceKey = resource + "|" + (id || "") + "|" + filterKey;
   useEffect(() => {
+    if (!resource) return;
     let current = true;
     let timer;
     async function load() {
@@ -45,6 +46,6 @@ export function useResource(
   return {
     data: snapshot.key === resourceKey ? snapshot.data : null,
     error: snapshot.key === resourceKey ? snapshot.error : "",
-    loading: snapshot.key !== resourceKey,
+    loading: Boolean(resource) && snapshot.key !== resourceKey,
   };
 }

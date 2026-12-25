@@ -1,5 +1,7 @@
 # Human Connection V3.0 full-prompt audit
 
+For the latest engineering result, read the [December 15 production preparation](PRODUCTION-PREPARATION-2026-12-15.md) and [December 14 full prompt audit](AUTONOMOUS-PROMPT-COMPLIANCE-2026-12-14.md). This document retains the earlier V3 requirements and historical implementation records.
+
 November 24, 2026
 
 The original matrix audits `d1a6b84`. The [second-pass audit](#second-pass-audit-after-the-fixes) and [latest verification](#latest-verification-for-guest-recovery-safety-and-accessibility) record the later fixes and remaining release gates.
