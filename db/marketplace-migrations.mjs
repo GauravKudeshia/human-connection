@@ -22,4 +22,5 @@ export const marketplaceMigrations = Object.freeze([
   "marketplace-beta.sql",
   "marketplace-turns.sql",
   "marketplace-provider-check.sql",
+  "marketplace-owner-mfa.sql",
 ]);

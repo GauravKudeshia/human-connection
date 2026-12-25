@@ -9,6 +9,7 @@ import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { unstable_splitSqlQuery as splitSql } from "wrangler";
 import { SignJWT, generateKeyPair, exportJWK } from "jose";
 import { marketplaceMigrations } from "../db/marketplace-migrations.mjs";
+import { verifyOwnerMfa } from "./verify-owner-mfa.mjs";
 
 const origin = "https://app.example.test";
 const issuer = "https://identity.example.test/";
@@ -44,7 +45,7 @@ async function provider(request) {
 }
 const root = resolve("dist/server");
 const chunks = (await readdir(root, { recursive: true })).filter(p => p.endsWith(".js") && p !== "index.js");
-const mf = new Miniflare(convertV4MiniflareOptions({
+const makeWorker = (overrides={})=>new Miniflare(convertV4MiniflareOptions({
   modulesRoot: root, modules: ["index.js", ...chunks].map(p => ({ type: "ESModule", path: resolve(root,p) })),
   compatibilityDate: "2026-11-10", compatibilityFlags: ["nodejs_compat","fetch_redirect_error"],
   d1Databases: ["MARKETPLACE_DB"], r2Buckets: ["MARKETPLACE_MEDIA"],
@@ -56,9 +57,20 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     DAILY_API_KEY:"synthetic-daily", DAILY_WEBHOOK_SECRET:signingFixture,
     MARKETPLACE_AUTH_CLIENT_ID: "fixture", MARKETPLACE_AUTH_ISSUER: issuer, MARKETPLACE_AUTH_JWKS_URL: issuer+"jwks",
     MARKETPLACE_SESSION_SECRET: randomBytes(32).toString("base64"), MARKETPLACE_WALLET_SIMULATION: "true",
+    ...overrides,
   },
   outboundService: provider,
 }));
+async function migrate(worker) {
+  const db = await worker.getD1Database("MARKETPLACE_DB");
+  for (const file of marketplaceMigrations) {
+    const statements = splitSql(await readFile("db/"+file,"utf8")).filter(s => s.trim());
+    if (statements.length) await db.batch(statements.map(sql => db.prepare(sql)));
+  }
+  return db;
+}
+await verifyOwnerMfa({makeWorker,migrate,origin,codes});
+const mf=makeWorker();
 const endpoint = "/api/marketplace";
 const send = (path, cookie = "", init = {}) => mf.dispatchFetch(origin + endpoint + path, {
   redirect: "manual", cf: { country: "US" }, ...init, headers: { cookie, origin, ...init.headers },
@@ -138,11 +150,7 @@ async function signIn(sub, workspace, mfa = false, denied = false) {
   return { cookie, id: me.data.id };
 }
 try {
-  const db = await mf.getD1Database("MARKETPLACE_DB");
-  for (const file of marketplaceMigrations) {
-    const statements = splitSql(await readFile("db/"+file,"utf8")).filter(s => s.trim());
-    if (statements.length) await db.batch(statements.map(sql => db.prepare(sql)));
-  }
+  const db = await migrate(mf);
   console.log("Migrated disposable D1 with all", marketplaceMigrations.length, "migrations.");
   const cancel = await check(await send("/auth/callback?error=access_denied", "", { headers: { accept: "text/html" } }),401);
   assert.match(await cancel.text(), /Return to Stay a Sec/);

@@ -23,6 +23,16 @@ function config() {
   };
 }
 const validate = value => validateStagingRelease(value, { secretNames: secrets });
+test("a dedicated encrypted key is mandatory for owner TOTP and never allowed in public vars",()=>{
+  const candidate=config();
+  const options={secretNames:[...secrets,"MARKETPLACE_OWNER_MFA"]};
+  assert.equal(validateStagingRelease(candidate,options).ok,false);
+  candidate.vars.MARKETPLACE_STAFF_MFA="totp";
+  assert.equal(validate(candidate).ok,false);
+  assert.equal(validateStagingRelease(candidate,options).ok,true);
+  candidate.vars.MARKETPLACE_OWNER_MFA="private-test-only";
+  assert.equal(validateStagingRelease(candidate,options).ok,false);
+});
 test("provider redirect rejection works on the pinned runtime or a compatible later date", () => {
   const candidate = config();
   candidate.compatibility_flags = ["nodejs_compat"];

@@ -12,6 +12,8 @@
     "HC_MARKETPLACE_ENABLED": "false",
     "MARKETPLACE_MODE": "staging",
     "MARKETPLACE_BETA_ACCESS": "invite",
+    // For app-managed owner MFA, set MARKETPLACE_STAFF_MFA to totp with the
+    // encrypted MARKETPLACE_OWNER_MFA binding. See docs/OWNER-MFA.md.
     "MARKETPLACE_BETA_OWNER_EMAIL": "owner@example.invalid",
     "MARKETPLACE_SAFETY_EMAIL": "safety@example.invalid",
     "DAILY_ALLOW_TEST_ROOMS": "false",

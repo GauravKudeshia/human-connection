@@ -408,7 +408,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
               </h1>
               <p>
                 {staffWorkspace
-                  ? "Use your assigned staff account and multi-factor sign-in."
+                  ? session.publicConfig?.staffAuthenticator
+                    ? "Use your verified email and password, then enter the code from Google Authenticator. Google social sign-in is unavailable for staff."
+                    : "Use your assigned staff account and multi-factor sign-in."
                   : workspace === "host"
                     ? "Sign in to apply or manage your hosting workspace."
                     : "Choose a story, try a game, or talk through your day. Set the pace and explore with a host who fits the moment."}
@@ -445,7 +447,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                     </p>
                   )}
                   <p className="beta-small">
-                    Your sign-in provider also handles account recovery.
+                    {staffWorkspace && session.publicConfig?.staffAuthenticator
+                      ? "Keep your recovery codes somewhere safe in case you change phones."
+                      : "Your sign-in provider also handles account recovery."}
                     Participation requirements are listed in the{" "}
                     <a href="https://gauravkudeshia.github.io/human-connection/policies/terms.html" target="_blank" rel="noreferrer">
                       draft Terms of Service

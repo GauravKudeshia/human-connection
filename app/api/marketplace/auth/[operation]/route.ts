@@ -7,6 +7,8 @@ import {
   browserAuthConfigured,
 } from "../../../../../lib/marketplace/browser-auth.mjs";
 import { signInFailurePage } from "../../../../../lib/marketplace/entry-response.mjs";
+import { localMfa } from "../../../../../lib/marketplace/owner-mfa.mjs";
+import { factorFailure, factorPath } from "../../../../../lib/marketplace/mfa-page.mjs";
 import { acceptBeta, inviteOnly, version } from "../../../../../lib/marketplace/beta-access.mjs";
 import { createMarketplace } from "../../../../../lib/marketplace/store.mjs";
 import { boundedJson } from "../../../../../lib/marketplace/http-handlers.mjs";
@@ -43,6 +45,7 @@ async function handle(request: Request) {
         needsAcceptance: !!(user && "needsAcceptance" in user && user.needsAcceptance),
         publicConfig: {
           inviteOnly: inviteOnly(config),
+          staffAuthenticator: inviteOnly(config) && localMfa(config),
           betaPolicy: version,
           walletSimulation: config.HC_MARKETPLACE_ENABLED === "true" && walletSimulationEnabled(config),
           guestInvitationsEnabled: guestInvitationsEnabled(config),
@@ -76,6 +79,7 @@ async function handle(request: Request) {
       const body = await boundedJson(request, 512);
       return Response.json(await acceptBeta(db,createMarketplace(db),principal,body));
     }
+    if (operation === "second-factor") return await auth.secondFactor(request);
     if (operation === "login" && request.method === "GET")
       return await auth.login(request);
     if (operation === "callback" && request.method === "GET")
@@ -92,9 +96,11 @@ async function handle(request: Request) {
 }
 async function secureHandle(request: Request) {
   const result = await handle(request).catch(marketplaceFailure);
-  const response = signInFailurePage(request, result.status) ?? result;
+  const factor = new URL(request.url).pathname === factorPath;
+  const response = factor && result.status >= 400 && !result.headers.get("content-type")?.startsWith("text/html")
+    ? factorFailure(result.status) : signInFailurePage(request, result.status) ?? result;
   response.headers.set("Cache-Control", "no-store");
-  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("Referrer-Policy", factor ? "same-origin" : "no-referrer");
   response.headers.set("X-Content-Type-Options", "nosniff");
   return response;
 }
