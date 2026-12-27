@@ -33,12 +33,12 @@ async function provider(request) {
   if (request.url !== issuer+"token") return new Response(null, { status: 403 });
   const fields = new URLSearchParams(await request.text());
   const code = fields.get("code");
-  const { nonce, challenge, sub, mfa } = codes.get(code);
+  const { nonce, challenge, sub, mfa, verified = true } = codes.get(code);
   codes.delete(code);
   assert.equal(createHash("sha256").update(fields.get("code_verifier")).digest("base64url"), challenge);
   assert.equal(fields.get("redirect_uri"), origin + "/api/marketplace/auth/callback");
   const token = await new SignJWT({
-    email: sub.toLowerCase()+"@example.test", email_verified: true, nonce, name: sub, amr: mfa ? ["mfa"] : ["pwd"], auth_time: now(),
+    email: sub.toLowerCase()+"@example.test", email_verified: verified, nonce, name: sub, amr: mfa ? ["mfa"] : ["pwd"], auth_time: now(),
   }).setProtectedHeader({ alg:"RS256", kid:"test" }).setIssuer(issuer).setAudience("fixture")
     .setSubject("auth0|"+sub).setIssuedAt().setExpirationTime(now()+1800).sign(pair.privateKey);
   return Response.json({ id_token: token });

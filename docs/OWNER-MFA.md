@@ -8,6 +8,12 @@
 4. Submit the current six digits. Save the six single-use recovery codes in a secure password manager independent of the phone. Delete the local activation file after pairing. Finish the first-visit eligibility confirmations yourself.
 5. To check real enrollment, sign out, wait for a fresh code and sign back in. Verify the staff queue and **Operations → Service health**. A deployment or a working password alone cannot prove this step.
 
+## If the QR code never appears
+
+- **Verify your email** means the signed login still reports an unverified address. Open the [Auth0 verification email](https://auth0.com/docs/manage-users/user-accounts/verify-emails), check spam if necessary, and start a fresh staff sign-in. A successful password exchange alone does not grant access.
+- **Use your staff account** means the login did not meet the account or fresh authentication checks. Use the assigned address with the app password. [Auth0 treats Google and password sign-ins as separate identities](https://auth0.com/docs/manage-users/user-accounts/user-account-linking), even when the email matches. Check the password identity in the tenant configured for the staging app.
+- Before correcting a reservation, confirm the intended address with the operator and check both `mp_beta_access` for the owner and `mp_owner_mfa` for any pending or paired device. If either exists, stop and use the recovery process. For an unused reservation, deploy the new address and its matching private binding together. The old setup code cannot be reused. Keep both the address and setup code out of version control.
+
 ## Recovery
 
 With the password and a saved recovery code, select **Lost access to your phone?**. Starting replacement consumes one recovery code. Pair the new phone and confirm a fresh six-digit code. The old phone remains active until confirmation. Confirmation changes the session generation and invalidates all prior codes and owner sessions. Canceled setup never grants access. Use a different recovery code if interrupted.

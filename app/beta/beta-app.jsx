@@ -409,7 +409,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
               <p>
                 {staffWorkspace
                   ? session.publicConfig?.staffAuthenticator
-                    ? "Use your verified email and password, then enter the code from Google Authenticator. Google social sign-in is unavailable for staff."
+                    ? "Use your assigned email and password. On your first visit, choose Sign up if needed and verify that email before connecting Google Authenticator. Google social sign-in is unavailable for staff."
                     : "Use your assigned staff account and multi-factor sign-in."
                   : workspace === "host"
                     ? "Sign in to apply or manage your hosting workspace."

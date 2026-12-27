@@ -14,6 +14,7 @@ import { createMarketplace } from "../../../../../lib/marketplace/store.mjs";
 import { boundedJson } from "../../../../../lib/marketplace/http-handlers.mjs";
 import { guestInvitationsEnabled } from "../../../../../lib/marketplace/guest-invitations.mjs";
 import { walletSimulationEnabled } from "../../../../../lib/marketplace/pricing.mjs";
+import { MarketplaceError } from "../../../../../lib/marketplace/errors.mjs";
 
 async function handle(request: Request) {
   const operation = new URL(request.url).pathname.split("/").at(-1);
@@ -91,14 +92,20 @@ async function handle(request: Request) {
       { status: 404 },
     );
   } catch (error) {
+    if (operation === "callback" && error instanceof MarketplaceError) {
+      const page = signInFailurePage(request, error.status, error.code);
+      if (page) return page;
+    }
     return marketplaceFailure(error);
   }
 }
 async function secureHandle(request: Request) {
   const result = await handle(request).catch(marketplaceFailure);
   const factor = new URL(request.url).pathname === factorPath;
-  const response = factor && result.status >= 400 && !result.headers.get("content-type")?.startsWith("text/html")
-    ? factorFailure(result.status) : signInFailurePage(request, result.status) ?? result;
+  let response = result;
+  if (result.status >= 400 && !result.headers.get("content-type")?.startsWith("text/html")) {
+    response = factor ? factorFailure(result.status) : signInFailurePage(request, result.status) ?? result;
+  }
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", factor ? "same-origin" : "no-referrer");
   response.headers.set("X-Content-Type-Options", "nosniff");

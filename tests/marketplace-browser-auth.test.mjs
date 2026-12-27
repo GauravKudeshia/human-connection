@@ -11,7 +11,7 @@ const jwk = {
   use: "sig",
   alg: "RS256",
 };
-async function fixture({ subject = "test-member", azp } = {}) {
+async function fixture({ subject = "test-member", azp, emailVerified = true } = {}) {
   const db = sqliteD1();
   let now = start,
     nonce,
@@ -53,7 +53,7 @@ async function fixture({ subject = "test-member", azp } = {}) {
       "https://hc.example.test/api/marketplace/auth/callback",
     );
     const idToken = await new SignJWT({
-      email_verified: true,
+      email_verified: emailVerified,
       azp,
       name: "Test member",
       nonce: wrongNonce ? "wrong" : nonce,
@@ -112,6 +112,24 @@ async function fixture({ subject = "test-member", azp } = {}) {
     calls: () => tokenCalls,
   };
 }
+
+test("staff verification guidance requires a signed, transaction-bound unverified email", async t => {
+  for (const [emailVerified, wrongNonce, code] of [
+    [false, false, "EMAIL_UNVERIFIED"],
+    [false, true, "UNAUTHENTICATED"],
+    ["true", false, "UNAUTHENTICATED"],
+    [null, false, "UNAUTHENTICATED"],
+  ]) {
+    const f = await fixture({emailVerified});
+    t.after(() => f.db.close());
+    const tx = await f.login("workspace=staff");
+    if (wrongNonce) f.wrongNonce();
+    await assert.rejects(f.callback(tx), {status:401, code});
+    await assert.rejects(f.callback(tx), {status:401, code:"UNAUTHENTICATED"});
+    assert.equal(f.calls(), 1);
+    assert.equal(f.db.sqlite.prepare("SELECT COUNT(*) n FROM mp_auth_sessions").get().n, 0);
+  }
+});
 
 test("login rejects a mismatched authorized party or missing identity", async t => {
   for (const args of [{ subject: " " }, { azp: "another-application" }]) {

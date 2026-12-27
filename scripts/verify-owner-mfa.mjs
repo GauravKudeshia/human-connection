@@ -39,15 +39,18 @@ export async function verifyOwnerMfa({makeWorker,migrate,origin,codes}) {
   }
   const lookup=(r,name)=>r.headers.getSetCookie().find(c=>c.startsWith(name+"="));
   const current=async cookie=>(await send(api+"/auth/session",cookie)).json();
-  async function signin() {
+  async function callback(sub,verified) {
     const login=await send(api+"/auth/login?workspace=staff");
     const params=new URL(login.headers.get("location")).searchParams;
     assert.equal(params.get("prompt"),"login");
     assert.equal(params.get("max_age"),"0");
     assert.equal(params.has("acr_values"),false);
     const code=crypto.randomUUID();
-    codes.set(code,{sub:"Reviewer",mfa:false,nonce:params.get("nonce"),challenge:params.get("code_challenge")});
-    const res=await send(api+"/auth/callback?code="+code+"&state="+params.get("state"),lookup(login,"hc_beta_oauth").split(";")[0]);
+    codes.set(code,{sub,mfa:false,verified,nonce:params.get("nonce"),challenge:params.get("code_challenge")});
+    return send(api+"/auth/callback?code="+code+"&state="+params.get("state"),lookup(login,"hc_beta_oauth").split(";")[0],{headers:{accept:"text/html"}});
+  }
+  async function signin() {
+    const res=await callback("Reviewer",true);
     assert.equal(res.status,302);
     assert.equal(res.headers.get("location"),second);
     const header=lookup(res,"__Host-hc_owner_challenge");
@@ -57,6 +60,22 @@ export async function verifyOwnerMfa({makeWorker,migrate,origin,codes}) {
   }
   try {
     const db=await migrate(mf);
+    for (const [sub,verified,status,heading] of [
+      ["Reviewer",false,401,"Verify your email"],
+      ["SomeoneElse",false,401,"Verify your email"],
+      ["SomeoneElse",true,403,"Use your staff account"],
+    ]) {
+      const denied=await callback(sub,verified);
+      assert.equal(denied.status,status);
+      const html=await denied.text();
+      assert.ok(html.includes("<h1>"+heading+"</h1>"));
+      assert.doesNotMatch(html,/@example\.test|otpauth:|<svg|SomeoneElse|Reviewer/i);
+      assert.equal(denied.headers.has("set-cookie"),false);
+      assert.match(denied.headers.get("cache-control"),/no-store/);
+      for(const table of ["mp_owner_mfa","mp_beta_access","mp_auth_sessions"])
+        assert.equal(await db.prepare("SELECT 1 FROM "+table).first(),null);
+    }
+    console.log("Unverified and mismatched staff accounts received private guidance without access.");
     const challenge=await signin();
     assert.equal((await current(challenge)).authenticated,false);
     assert.equal((await send(api+"?resource=beta-invites",challenge)).status,401);

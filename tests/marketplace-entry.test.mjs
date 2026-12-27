@@ -2,6 +2,25 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { signInFailurePage, protectWorkspace } from "../lib/marketplace/entry-response.mjs";
 
+test("only server-classified callback failures display specific account instructions", async () => {
+  const request = new Request("https://example.test/api/marketplace/auth/callback?error=EMAIL_UNVERIFIED&state=secret-value", {headers:{accept:"text/html"}});
+  for (const [status, reason, title] of [
+    [401, "EMAIL_UNVERIFIED", "Verify your email"],
+    [403, "OWNER_MFA_REQUIRED", "Use your staff account"],
+    [401, "OWNER_MFA_REQUIRED", "Sign-in didn’t finish"],
+    [401, "<script>untrusted</script>", "Sign-in didn’t finish"],
+    [401, undefined, "Sign-in didn’t finish"],
+  ]) {
+    const response = protectWorkspace(signInFailurePage(request, status, reason));
+    const html = await response.text();
+    assert.equal(response.status, status);
+    assert.ok(html.includes("<h1>" + title + "</h1>"));
+    assert.doesNotMatch(html, /secret-value|untrusted|EMAIL_UNVERIFIED|OWNER_MFA_REQUIRED/);
+    assert.match(html, /href="\/admin\/login"/);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+  }
+});
+
 test("canceled and unavailable logins have safe workspace links without reflecting provider details", async () => {
   for (const endpoint of ["login", "callback"]) {
     const url = "https://example.test/api/marketplace/auth/" + endpoint + "?state=private-value&error_description=untrusted";
