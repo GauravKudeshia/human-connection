@@ -43,8 +43,8 @@ const css = await readFile(join(project, "app/beta/beta.css"), "utf8");
 const origin = "http://127.0.0.1:44719";
 const browser = await launchBrowser();
 try {
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
-    const f = await marketplaceFixture({ hostCount: 0 });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
+    const f = await marketplaceFixture({ hostCount: 0, clock:Date.now });
     seedStaffQueueHistory(f);
     const handle = createMarketplaceHttp({
       contextFor: async () => ({ db: f.db, service: f.service, actor: f.admin, config: {}, clock: f.clock }),
@@ -53,6 +53,16 @@ try {
     const context = await browser.newContext({ viewport });
     try {
       const page = await context.newPage();
+      page.setDefaultTimeout(12000);
+      const openSections = async () => {
+        const expand = page.getByRole("button", { name:"Browse sections" });
+        if (await expand.isVisible()) await expand.click();
+      };
+      const section = async name => {
+        await openSections();
+        await page.getByRole("group", { name:"Operations sections" }).getByRole("button", { name, exact:true }).click();
+      };
+      let failure;
       const errors = [];
       const requests = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -63,7 +73,13 @@ try {
         if (url.pathname === "/app.js") return route.fulfill({ contentType: "application/javascript", body: bundle.text });
         if (url.pathname === "/api/marketplace") {
           assert.equal(route.request().method(), "GET");
-          requests.push({ resource: url.searchParams.get("resource"), page: url.searchParams.get("page") });
+          const resource = url.searchParams.get("resource");
+          if (resource !== "operations-summary") requests.push({ resource, page: url.searchParams.get("page") });
+          if (resource === "analytics" && failure) {
+            const response = failure;
+            failure = undefined;
+            return route.fulfill(response);
+          }
           const response = await handle(new Request(url));
           return route.fulfill({ status: response.status, contentType: "application/json", body: await response.text() });
         }
@@ -85,7 +101,7 @@ try {
         ["Bookings", "bookings", "booking-oversight"],
         ["Host availability", "hosts", "availability"],
       ]) {
-        await page.getByRole("group", { name: "Operations sections" }).getByRole("button", { name: tab, exact: true }).click();
+        await section(tab);
         await expectCards(100);
         assert.deepEqual(requests.at(-1), { resource, page: "0" });
         if (resource === "applications") assert.equal(await cards.first().getByRole("heading", { level: 2 }).textContent(), "queue-101");
@@ -110,15 +126,56 @@ try {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${tab} overflows at ${viewport.width}px`);
         if (viewport.width === 390) await assertAccessibility(page, `${tab} ${viewport.width}px`);
       }
-      await page.getByRole("button", { name: "Service health", exact: true }).click();
+      await page.getByRole("button", {name:/Open safety cases/}).click();
+      await page.getByText("No open safety cases.").waitFor();
+      await openSections();
+      const search = page.getByRole("searchbox", {name:"Find a section"});
+      await search.fill("nonexistent");
+      await page.getByRole("button",{name:"Clear search"}).click();
+      await search.fill("analyt");
+      await section("Analytics");
+      const report = page.getByRole("heading",{name:"Recorded experience outcomes"});
+      await report.waitFor();
+      assert.equal(await page.getByText("Verify your sign-in").count(),0);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Analytics overflow");
+      await assertAccessibility(page,"analytics "+viewport.width);
+      const before = requests.filter(x=>x.resource==="analytics").length;
+      await page.getByLabel("From date, UTC").fill("");
+      await page.getByText("Choose both dates in UTC.").waitFor();
+      assert.equal(await report.count(),0);
+      assert.equal(requests.filter(x=>x.resource==="analytics").length,before);
+      failure = {status:503,json:{error:{code:"UNAVAILABLE",message:"Temporarily offline"}}};
+      await page.getByRole("button",{name:"Last 7 days"}).click();
+      await page.getByText("Temporarily offline").waitFor();
+      assert.equal(await page.getByText("Verify your sign-in").count(),0);
+      await page.getByRole("button",{name:"Try again"}).click();
+      await report.waitFor();
+      failure = {status:403,json:{error:{code:"STEP_UP_REQUIRED",message:"Fresh sign-in required"}}};
+      await page.getByRole("button",{name:"Today",exact:true}).click();
+      await page.getByRole("button",{name:"Verify your sign-in"}).waitFor();
+      assert.equal(await report.count(),0);
+      await section("Account status");
+      await expectCards(100);
+      const account = cards.first();
+      await account.getByLabel("Decision explanation").fill("Fictional example for review");
+      await account.getByRole("button",{name:"Suspend account"}).click();
+      await account.getByRole("button",{name:"Confirm suspension"}).waitFor();
+      await account.getByRole("button",{name:"Cancel"}).click();
+      assert.equal(await account.getByRole("button",{name:"Confirm suspension"}).count(),0);
+      await section("Service health");
       await page.getByRole("heading", { name: "Release and operations checks", exact: true }).waitFor();
       await page.getByText("Live launch is not enabled. Configured integrations still require hosted verification.", { exact: true }).waitFor();
+      const issues = page.getByRole("checkbox", {name:/Show only issues/});
+      await issues.check();
+      await page.getByText("Live payments and host payouts", {exact:true}).waitFor();
+      await issues.uncheck();
       assert.equal(await page.getByText("No successful run recorded", { exact: false }).count(), 1);
       await assertAccessibility(page, `service health ${viewport.width}px`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.deepEqual(errors, []);
       if (process.env.BROWSER_SCREENSHOTS) {
         await mkdir(process.env.BROWSER_SCREENSHOTS, { recursive: true });
+        await page.evaluate(() => window.scrollTo(0,0));
         await page.screenshot({ path: join(process.env.BROWSER_SCREENSHOTS, `staff-queues-${viewport.width}.png`) });
       }
       console.log(`Staff queue navigation passed at ${viewport.width}×${viewport.height}: eight queues, both pages, priority, holds, tab reset, no overflow or page errors.`);

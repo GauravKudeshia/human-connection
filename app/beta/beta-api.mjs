@@ -44,6 +44,8 @@ export function createBetaApi(fetcher = fetch, onUnauthorized = () => {}) {
       );
       error.code = body.error?.code;
       error.status = response.status;
+      if (typeof body.requestId === "string" && /^[\da-f-]{36}$/i.test(body.requestId))
+        error.requestId = body.requestId;
       throw error;
     }
     return body;

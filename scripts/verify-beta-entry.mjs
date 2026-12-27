@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {createRequire} from "node:module";
-import {readFile} from "node:fs/promises";
+import {mkdir, readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {marketplaceFixture} from "../tests/marketplace-fixture.mjs";
 import {createVisitorHttp} from "../lib/marketplace/visitor-http.mjs";
@@ -31,7 +31,7 @@ const {outputFiles: [bundle]} = await build({
           <SharedActivity simulated customer={search.has("guest")} api={api} run={run}
             booking={{id:search.get("id"),experience:search.get("experience")}} revision={revision}/></main>
       }
-      createRoot(document.getElementById("root")).render(search.has("id")?<Pair/>:<BetaApp />);`,
+      createRoot(document.getElementById("root")).render(search.has("id")?<Pair/>:<BetaApp workspace={search.has("staff")?"staff":"customer"} />);`,
     loader: "jsx",
     resolveDir: project,
   },
@@ -70,7 +70,7 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await launchBrowser();
 try {
   await verifyConversation(browser,origin,css,bundle.text);
-  for (const scenario of ["sample", "no-supply", "beta-invitations", "beta-acceptance", "session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
+  for (const scenario of ["sample", "no-supply", "beta-invitations", "staff-expiry", "beta-acceptance", "session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
     const context = await browser.newContext({viewport: {width: 390, height: 844}});
     const privacy = scenario === "visit-forget-reload" ? await marketplaceFixture({hostCount: 0}) : null;
     try {
@@ -78,7 +78,8 @@ try {
       let profileCalls = 0;
       let sampleRequests = 0;
       let pending = scenario === "beta-acceptance";
-      const admin = scenario === "beta-invitations";
+      const expiring = scenario === "staff-expiry";
+      const admin = scenario === "beta-invitations" || expiring;
       const entry = {id:"b3f43e3d-97ab-45bc-bb0e-0db9019cf53d",expires_at:Date.now()+604800000};
       let allowed = false;
       const visitorActions = [];
@@ -121,7 +122,9 @@ try {
           sessionCalls++;
           if (scenario === "sample") return route.fulfill({json:{configured:true,authenticated:false,
             publicConfig:{walletSimulation:true,inviteOnly:true}}});
-          if (admin) return route.fulfill({json:{configured:true,authenticated:true,publicConfig:{walletSimulation:true,inviteOnly:true}}});
+          if (admin) return route.fulfill({json:{configured:true,authenticated:true,
+            staffSession:{expiresAt:Date.now()+(expiring?3000:600000),serverNow:Date.now()},
+            publicConfig:{walletSimulation:true,inviteOnly:true}}});
           if (pending) return route.fulfill({json:{configured:true,authenticated:true,needsAcceptance:true,
             publicConfig:{walletSimulation:true,inviteOnly:true,betaPolicy:"test-version"}}});
           if (scenario === "session-503" && sessionCalls === 1) return route.fulfill({status: 503, json: {error: {message: "Service unavailable"}}});
@@ -131,7 +134,8 @@ try {
           sampleRequests++;
           const resource = url.searchParams.get("resource");
           if (admin) {
-            if (resource === "me") return route.fulfill({json:{data:{id:"test-staff",roles:["customer","admin","safety"],staffStepUp:true}}});
+            if (resource === "me") return route.fulfill({json:{data:{id:"test-staff",roles:["customer","admin","safety"],staffStepUp:true,walletSimulation:true}}});
+            if (resource === "operations-summary") return route.fulfill({json:{data:{counts:{safety:2,urgent:1,applications:0,privacy:1,refunds:0}}}});
             if (resource === "beta-invites") return route.fulfill({json:{data:{entries:allowed?[entry]:[],safetyContact:"owner@example.test"}}});
             if (route.request().method()==="POST") {
               const {action,payload}=route.request().postDataJSON();
@@ -159,7 +163,7 @@ try {
         }
         return route.fulfill({status: 404, body: "Missing fixture route"});
       });
-      await page.goto(origin + "/beta", {waitUntil: "load"});
+      await page.goto(origin + (expiring?"/beta?staff":"/beta"), {waitUntil: "load"});
       if (scenario === "sample") {
         const sample=page.getByRole("region",{name:"Conversation sample"});
         await sample.waitFor({state:"visible"});
@@ -206,8 +210,22 @@ try {
         await sample.getByText(/just listen for a bit/).waitFor();
         assert.equal(await page.getByRole("combobox",{name:"Conversation language"}).isEnabled(),false);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      } else if (expiring) {
+        await page.getByText("1 urgent",{exact:true}).waitFor();
+        await page.getByText(/Your staff session ended/).waitFor({timeout:7000});
+        await page.getByRole("button",{name:"Staff sign-in"}).waitFor();
+        assert.equal(await page.locator(".ops").count(),0);
       } else if (admin) {
         await page.getByRole("button",{name:"Operations",exact:true}).click();
+        await page.getByText("1 urgent",{exact:true}).waitFor();
+        for (const [width,height] of [[1440,940],[768,1024],[320,700],[390,844]]) {
+          await page.setViewportSize({width,height});
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Staff shell overflows at "+width);
+          if (process.env.BROWSER_SCREENSHOTS) {
+            await mkdir(process.env.BROWSER_SCREENSHOTS,{recursive:true});
+            await page.screenshot({path:join(process.env.BROWSER_SCREENSHOTS,"staff-home-"+width+".png")});
+          }
+        }
         await page.getByText("Manage private beta invitations").click();
         const email=page.getByLabel("Tester email");
         await email.fill("invitee@example.test");

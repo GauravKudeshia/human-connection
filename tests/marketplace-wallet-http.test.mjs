@@ -176,6 +176,12 @@ test("authenticated metered booking, settlement and receipts do not invoke sandb
   assert.equal(finalReceipt.receipt.tipCharge, 200);
   assert.equal(finalReceipt.receipt.tipRefund, 200);
   assert.equal(finalReceipt.guarantee.claim.id, refunded.result.claimId);
+  const report = await f.read(f.admin, "analytics", { from: start });
+  assert.equal(report.status, 200);
+  assert.deepEqual(report.data.wallet, { calls: 1, connected: 1, usageMs: 10000, guarantees: 1 });
+  assert.equal(report.data.counts.requested, 0);
+  assert.equal((await f.read(f.admin, "analytics", { from: start + 1 })).data.wallet.calls, 0);
+  assert.equal((await f.read(f.customer, "analytics")).status, 403);
   assert.equal((await f.post(f.customer, "wallet-refund-guarantee", { bookingId }, "customer-guarantee", {
     ...configuration, MARKETPLACE_MODE: "production",
   })).error.code, "WALLET_DISABLED");

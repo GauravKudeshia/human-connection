@@ -4,6 +4,7 @@ import { TOTP, Secret } from "otpauth";
 import { launchBrowser } from "./browser-launch.mjs";
 import { assertAccessibility } from "./browser-accessibility.mjs";
 import { ownerMaterial } from "./owner-mfa-material.mjs";
+import { staffSections } from "../app/beta/operations-model.mjs";
 
 async function scan(context,locator,key) {
   if (!process.env.TEST_QR_DECODER) return;
@@ -137,12 +138,31 @@ export async function verifyOwnerMfa({makeWorker,migrate,origin,codes}) {
     assert.ok(session);
     const user=await current(session);
     assert.ok(user.authenticated && user.needsAcceptance && user.user.stepUp);
+    const timeLeft = user.staffSession.expiresAt - user.staffSession.serverNow;
+    assert.ok(timeLeft > 0 && timeLeft <= 600000);
     assert.equal((await send(second,challenge)).status,401);
     assert.equal((await send(api+"?resource=beta-invites",session)).status,403);
     const accept=await send(api+"/auth/accept",session,{method:"POST",headers:{origin,"content-type":"application/json"},
       body:JSON.stringify({adult:true,us:true,policyVersion:user.publicConfig.betaPolicy})});
     assert.equal(accept.status,200);
     assert.equal((await send(api+"?resource=beta-invites",session)).status,200);
+    const overview=await (await send(api+"?resource=operations-summary",session)).json();
+    assert.deepEqual(overview.data?.counts,{safety:0,urgent:0,applications:0,refunds:0,privacy:0});
+    const report=await send(api+"?resource=analytics&from="+(Date.now()-86400000),session);
+    assert.equal(report.status,200);
+    assert.equal((await report.json()).data.wallet.calls,0);
+    const sections = staffSections(["admin"],true);
+    assert.equal(sections.length,22);
+    for (const {key} of sections) {
+      const url=api+"?resource="+encodeURIComponent(key);
+      const result=await send(url,session);
+      assert.equal(result.status,200,key+" should load for verified owner");
+      assert.match(result.headers.get("cache-control"),/no-store/);
+      const body=await result.json();
+      assert.ok(body.data!=null && !body.error,key+" response data");
+      assert.equal((await send(url)).status,401,key+" requires authentication");
+    }
+    console.log("All 22 operations resources load with staff MFA and refuse unsigned requests.");
     const health=await (await send(api+"?resource=release-readiness",session)).json();
     assert.ok(health.data?.checks?.some(c=>c.id==="owner_totp" && c.status==="PAIRED"));
     assert.ok(!JSON.stringify(health).includes(secret) && !JSON.stringify(health).includes(binding));

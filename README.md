@@ -1,5 +1,7 @@
 # Stay a Sec
 
+[Staff dashboard, permissions and reporting guide](docs/STAFF-CONSOLE.md)
+
 [Private US beta setup and audit](docs/PRIVATE-BETA.md) · [Administrator](https://human-connection-staging.kudeshiakudeshia.workers.dev/admin/login) · [Host studio](https://human-connection-staging.kudeshiakudeshia.workers.dev/host/login)
 
 The account workspace requires a personal invitation and a verified email. Calls and funds are simulated. The public demo has no connection to beta records.

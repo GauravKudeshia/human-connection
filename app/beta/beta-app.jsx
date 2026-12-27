@@ -65,7 +65,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const identityRequests = useRef(0);
   const main = useRef(null);
   const previousNavigation = useRef({ view, bookingId: selected?.id });
-  function clearIdentity() {
+  const clearIdentity = useCallback(() => {
     setAccessError(false);
     setSession(current => ({ authenticated: false, configured: true, publicConfig: current?.publicConfig }));
     setMe(null);
@@ -74,8 +74,27 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
     setPreferredHost(null);
     setView(workspaceViews[workspace]);
     setNotice("");
-  }
+  }, [workspace]);
   const [api] = useState(() => createBetaApi(request, clearIdentity));
+  useEffect(() => {
+    if (!session?.staffSession) return;
+    const { expiresAt, serverNow } = session.staffSession;
+    const end = Date.now() + Math.max(0, expiresAt - serverNow);
+    function expire() {
+      if (Date.now() < end) return;
+      identityRequests.current++;
+      clearIdentity();
+      setNotice("Your staff session ended. Sign in with a fresh authenticator code.");
+    }
+    const timer = setTimeout(expire, Math.max(0, end - Date.now()) + 1);
+    document.addEventListener("visibilitychange", expire);
+    window.addEventListener("pageshow", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+      window.removeEventListener("pageshow", expire);
+    };
+  }, [session?.staffSession, clearIdentity]);
   const refresh = useCallback(async () => {
     const version = ++identityRequests.current;
     const identity = await api.read("me");
@@ -121,10 +140,16 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const profileLoaded = Boolean(me);
   useEffect(() => {
     if (!session?.authenticated || !profileLoaded || view === "account") return;
-    const timer = setInterval(() => {
+    function updateProfile() {
+      if (view === "operations" && document.hidden) return;
       void refresh().catch((issue) => setError(issue.message));
-    }, 10000);
-    return () => clearInterval(timer);
+    }
+    const timer = setInterval(updateProfile, 10000);
+    if (view === "operations") document.addEventListener("visibilitychange", updateProfile);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateProfile);
+    };
   }, [session?.authenticated, profileLoaded, refresh, view]);
   const hostAvailable = me?.hostAvailable === true;
   useEffect(() => {
@@ -230,6 +255,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
   const accessFailed = accessError && (!session || session.authenticated);
   const staffAccess = roles.some((role) => staffRoles.includes(role));
   const staffWorkspace = workspace === "staff";
+  const operations = view === "operations" && signedIn && staffAccess;
   const welcome = workspace === "customer" && !session?.authenticated && configured &&
     session.publicConfig?.inviteOnly && session.publicConfig?.walletSimulation && !accessFailed;
   const signIn = "/api/marketplace/auth/login?workspace=" + workspace;
@@ -251,7 +277,7 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       </main>
     );
   return (
-    <div className="beta-shell">
+    <div className={operations ? "beta-shell ops-shell" : "beta-shell"}>
       <a className="beta-skip" href="#beta-main">
         Skip to content
       </a>
@@ -333,7 +359,10 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         )}
         {welcome && <span className="intro-badge">Private beta · US only</span>}
       </header>
-      {!welcome && <>
+      {operations ? <div className="beta-service-note">
+        {me.walletSimulation ? "Private beta · Simulated wallet and calls" : "Staging · Test payments only · Live calls disabled"}
+        {session.staffSession && <span>Staff session ends {new Date(session.staffSession.expiresAt).toLocaleTimeString()}</span>}
+      </div> : !welcome && <>
       <p className="beta-notice">
         {me?.walletSimulation || session?.publicConfig?.walletSimulation ? "Staging simulator · Simulated wallet and calls" : "Staging workspace · Test payments only · Live host service is disabled"}
       </p>
@@ -584,11 +613,11 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
                 onSelect={openBooking}
               />
             )}
-            {view === "operations" && roles.includes("admin") && me.staffStepUp && session.publicConfig?.inviteOnly && (
-              <InvitationManager api={api} run={run} busy={busy} revision={revision}/>
-            )}
             {view === "operations" && (
               <OperationsWorkspace
+                key={[me.id, ...roles, me.staffStepUp].join(":")}
+                invitations={roles.includes("admin") && me.staffStepUp && session.publicConfig?.inviteOnly &&
+                  <InvitationManager api={api} run={run} busy={busy} revision={revision}/>}
                 api={api}
                 run={run}
                 busy={busy}

@@ -39,7 +39,7 @@ export function InvitationManager({ api, run, busy, revision }) {
   const [page,setPage] = useState(0);
   const [confirm,setConfirm] = useState("");
   const [saved,setSaved] = useState("");
-  const { data, error } = useResource(api, open ? "beta-invites" : null, null, revision, { page }, 30000);
+  const { data, error, loading } = useResource(api, open ? "beta-invites" : null, null, revision, { page }, 30000, true);
   async function grant(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -50,7 +50,10 @@ export function InvitationManager({ api, run, busy, revision }) {
       setSaved(result.id.slice(0,8));
     }
   }
-  return <details className="beta-card" onToggle={event=>setOpen(event.currentTarget.open)}>
+  return <details className="beta-card ops-invitations" onToggle={event=>{
+    setOpen(event.currentTarget.open);
+    if (!event.currentTarget.open) { setConfirm(""); setSaved(""); }
+  }}>
     <summary>Manage private beta invitations</summary>
     <p>Use the exact email your tester will verify. Unclaimed invitations expire after seven days. Share the workspace link yourself. No email is sent.</p>
     <form onSubmit={grant}>
@@ -58,6 +61,7 @@ export function InvitationManager({ api, run, busy, revision }) {
       <button className="beta-primary" disabled={busy}>Allow this email</button>
     </form>
     <p role="status">{saved && <>Invitation reference <strong>{saved}</strong>. Share <a href="/beta">the customer workspace</a> or <a href="/host/login">the host studio</a>. Enter the address again to look up its current reference.</>}</p>
+    {loading && <p role="status">Loading invitations…</p>}
     {error && <p role="alert">{error}</p>}
     {data && <>
       <p>Safety contact · {data.safetyContact}</p>

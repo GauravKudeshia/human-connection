@@ -21,6 +21,8 @@ import {
 } from "./beta-additions";
 
 import { useResource } from "./beta-resource";
+import { OperationsFrame, ReportDates } from "./operations-frame";
+import { reportingDates, reportingWindow, staffInterval, staffSections } from "./operations-model.mjs";
 import { HostSchedule, ScheduledReservations } from "./beta-schedule";
 import { HostPricing, PricingAppeal, PricingApplication, WalletFinance, WalletHostEconomics } from "./beta-wallet-admin";
 
@@ -1028,55 +1030,17 @@ function GuestReport({ record, run, busy }) {
   );
 }
 
-export function OperationsWorkspace({ api, run, busy, revision, roles, walletSimulation }) {
-  const tabs = [];
-  if (roles.some((role) => ["host_reviewer", "admin"].includes(role)))
-    tabs.push(
-      ["applications", "Host reviews"],
-      ["intros", "Introductions"],
-      ["photos", "Profile photos"],
-      ["appeals", "Appeals"],
-      ["review-moderation", "Pending reviews"],
-      ["review-published", "Published reviews"],
-    );
-  if (roles.some((role) => ["safety", "admin"].includes(role)))
-    tabs.push(
-      ["safety", "Safety"],
-      ["demo-guest-reports", "Guest test reports"],
-      ["safety-history", "Closed cases"],
-      ["accounts", "Account status"],
-      ["alerts", "Operational alerts"],
-    );
-  if (roles.some((role) => ["finance", "admin"].includes(role)))
-    tabs.push(
-      ["refunds", "Refunds"],
-      ["financial-exceptions", "Payment exceptions"],
-      ["transfers", "Sandbox transfers"],
-    );
-  if (roles.includes("admin"))
-    tabs.push(
-      ["analytics", "Analytics"],
-      ["privacy", "Privacy requests"],
-      ["booking-oversight", "Bookings"],
-      ["availability", "Host availability"],
-      ["release-readiness", "Service health"],
-    );
-  if (walletSimulation && roles.some((role) => ["finance", "admin"].includes(role)))
-    tabs.push(["wallet-finance", "Wallet accounting"]);
-  if (walletSimulation && roles.includes("admin"))
-    tabs.push(
-      ["pricing-applications", "Host pricing"],
-      ["pricing-appeals", "Pricing appeals"],
-    );
+export function OperationsWorkspace({ api, run, busy, revision, roles, walletSimulation, invitations }) {
+  const sections = staffSections(roles, walletSimulation);
   const [selected, setSelected] = useState(null);
   const [page, setPage] = useState(0);
-  const [from, setFrom] = useState(() =>
-    new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
-  );
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
-  const resource = tabs.some(([key]) => key === selected)
-    ? selected
-    : tabs[0]?.[0];
+  const [dates, setDates] = useState(() => reportingDates());
+  const [attempt, setAttempt] = useState(0);
+  const refresh = revision + ":" + attempt;
+  const active = sections.find(entry => entry.key === selected) || sections[0];
+  const resource = active?.key;
+  const range = reportingWindow(dates);
+  const select = key => { setSelected(key); setPage(0); };
   const isSafety = ["safety", "safety-history", "demo-guest-reports"].includes(resource);
   const isWrittenReview =
     resource === "review-moderation" || resource === "review-published";
@@ -1089,78 +1053,17 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
   const isPaged = isSafety || isWrittenReview || isPricingQueue || Boolean(workQueueLabel);
   const pageSize = resource === "pricing-applications" ? 10 : resource === "pricing-appeals" ? 50 : 100;
   const pageItemLabel = workQueueLabel || (isSafety ? "cases" : isPricingQueue ? "pricing records" : "reviews");
-  const { data, error, loading } = useResource(
-    api,
-    resource || "me",
-    null,
-    revision,
-    resource === "analytics"
-      ? {
-          from: Date.parse(from + "T00:00:00Z"),
-          to: Date.parse(to + "T00:00:00Z") + 86400000,
-        }
-      : isPaged
-        ? { page }
-        : undefined,
+  const state = useResource(
+    api, resource === "analytics" && range.error ? null : resource, null, refresh,
+    resource === "analytics" ? range.filters : isPaged ? { page } : undefined,
+    staffInterval(resource), true,
   );
+  const { data } = state;
+  if (!active) return <p role="alert">This account has no staff permissions.</p>;
   return (
-    <section>
-      <p className="beta-eyebrow">AUTHORIZED STAFF WORKSPACE</p>
-      <h1>Care behind every moment.</h1>
-      <p>Sensitive actions require a recent multi-factor sign-in.</p>
-      <div className="beta-tabs" role="group" aria-label="Operations sections">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            aria-pressed={resource === key}
-            onClick={() => {
-              setSelected(key);
-              setPage(0);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {error && (
-        <div className="beta-alert">
-          <span>{error}</span>
-          <button
-            className="beta-text"
-            onClick={() =>
-              location.assign(
-                new URL(
-                  "/api/marketplace/auth/login?workspace=staff&step_up=1",
-                  location.origin,
-                ).href,
-              )
-            }
-          >
-            Verify your sign-in
-          </button>
-        </div>
-      )}
-      {loading && !data && <p>Loading the queue…</p>}
-      {resource === "analytics" && (
-        <div className="beta-form-grid">
-          <label>
-            From date, UTC
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </label>
-          <label>
-            To date, UTC
-            <input
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-        </div>
-      )}
+    <OperationsFrame api={api} revision={refresh} sections={sections} active={active}
+      select={select} reload={() => setAttempt(n => n + 1)} invitations={invitations} state={state}>
+      {resource === "analytics" && <ReportDates dates={dates} apply={setDates} validation={range.error} />}
       {resource === "financial-exceptions" && data && (
         <div className="beta-card">
           <h2>Provider reconciliation</h2>
@@ -1196,13 +1099,12 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
         </div>
       )}
       {Array.isArray(data) && !data.length && (
-        <p className="beta-card">
-          {resource === "safety-history"
-            ? "There are no closed cases on this page."
-            : resource === "review-published"
-              ? "There are no published reviews on this page."
-              : "There is nothing waiting on this page."}
-        </p>
+        <div className="ops-empty" role="status">
+          <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M5 27 13 9h22l8 18v11H5zM5 27h12l3 5h8l3-5h12M18 19l4 4 8-8"/>
+          </svg>
+          <p>{page ? "No more records on this page." : active.empty}</p>
+        </div>
       )}
       {resource === "analytics" && data && <AnalyticsSummary data={data} />}
       {resource === "release-readiness" && data && <ServiceHealth data={data} />}
@@ -1212,7 +1114,9 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
       )}
       {Array.isArray(data) &&
         data.map((record) =>
-          resource === "pricing-applications" ? (
+          resource === "alerts" ? (
+            <AlertRecord key={record.id} record={record} sections={sections} select={select} />
+          ) : resource === "pricing-applications" ? (
             <PricingApplication key={record.id} record={record} api={api} revision={revision} run={run} busy={busy} />
           ) : resource === "pricing-appeals" ? (
             <PricingAppeal key={record.id} record={record} run={run} busy={busy} />
@@ -1241,7 +1145,7 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
             />
           ) : (
             <StaffRecord
-              key={record.id || record.user_id}
+              key={[resource, record.id || record.user_id, record.status, record.updated_at].join(":")}
               resource={resource}
               record={record}
               run={run}
@@ -1271,21 +1175,45 @@ export function OperationsWorkspace({ api, run, busy, revision, roles, walletSim
           </button>
         </div>
       )}
-    </section>
+    </OperationsFrame>
   );
 }
+function AlertRecord({ record, sections, select }) {
+  const destination = {
+    urgent_case_backlog: "safety", guest_safety_follow_up: "demo-guest-reports",
+    financial_job_failed: "financial-exceptions", payment_mismatch: "financial-exceptions",
+    refund_spike: "refunds",
+  }[record.kind] || "release-readiness";
+  const target = sections.find(item => item.key === destination);
+  return <article className="beta-card">
+    <h3>{human(record.kind)}</h3>
+    <p>Unresolved · {new Date(record.created_at).toLocaleString()}</p>
+    {target && <button type="button" className="beta-secondary" onClick={() => select(destination)}>Open {target.label}</button>}
+  </article>;
+}
 function ServiceHealth({ data }) {
+  const [attentionOnly, setAttentionOnly] = useState(false);
+  const routine = ["PAIRED", "CURRENT", "STAGING", "CONFIGURED", "RUNNING"];
+  const issues = data.checks.filter(check => !routine.includes(check.status));
   return (
     <section aria-label="Service health checks">
       <h2>Release and operations checks</h2>
       <p className="beta-alert">Live launch is not enabled. Configured integrations still require hosted verification.</p>
-      {data.checks.map(check => (
-        <article className="beta-card" key={check.id}>
-          <h3>{check.label}</h3>
-          <p><strong>{human(check.status)}</strong></p>
+      <label className="beta-checkbox">
+        <input type="checkbox" checked={attentionOnly} onChange={event=>setAttentionOnly(event.target.checked)} />
+        Show only issues and outstanding checks ({issues.length})
+      </label>
+      <div className="ops-health">
+      {(attentionOnly ? issues : data.checks).map(check => (
+        <article key={check.id}>
+          <div><h3>{check.label}</h3>
+            <strong data-state={["CURRENT","PAIRED"].includes(check.status) ? "verified" :
+              routine.includes(check.status) ? "info" : "attention"}>{human(check.status)}</strong>
+          </div>
           <p>{check.detail}</p>
         </article>
       ))}
+      </div>
       <p className="beta-small">
         Last successful maintenance: {data.maintenance.lastSuccessAt ? new Date(data.maintenance.lastSuccessAt).toLocaleString() : "No successful run recorded"}
       </p>
@@ -1328,6 +1256,7 @@ function ReviewModeration({ record, run, busy }) {
 }
 
 function StaffRecord({ resource, record, run, busy }) {
+  const [confirmStatus, setConfirmStatus] = useState(null);
   const [checkedVersion, confirmReview] = useState(null);
   const reviewKey = record.user_id + "/" + record.updated_at;
   const betaReview = resource === "applications" && record.beta_only === 1;
@@ -1373,7 +1302,7 @@ function StaffRecord({ resource, record, run, busy }) {
       ["APPROVED", "Reopen review"],
       ["REJECTED", "Reject appeal"],
     ];
-  if (resource === "accounts" && record.status !== "CLOSED")
+  if (resource === "accounts" && record.can_change_status === 1)
     decisions =
       record.status === "ACTIVE"
         ? [["SUSPENDED", "Suspend account"]]
@@ -1437,6 +1366,9 @@ function StaffRecord({ resource, record, run, busy }) {
         <p className="beta-small">
           {new Date(record.created_at).toLocaleString()}
         </p>
+      )}
+      {resource === "accounts" && !record.can_change_status && (
+        <p>{record.is_self ? "Your account · You cannot change your own status." : "No status changes available for this account."}</p>
       )}
       {record.severity && (
         <p>
@@ -1519,7 +1451,7 @@ function StaffRecord({ resource, record, run, busy }) {
             Decision explanation
             <textarea
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => { setConfirmStatus(null); setReason(event.target.value); }}
               maxLength={2000}
               required
             />
@@ -1538,12 +1470,27 @@ function StaffRecord({ resource, record, run, busy }) {
                     status === "APPROVED" &&
                     (!durationConfirmed || (record.caption_language && !captionsConfirmed)))
                 }
-                onClick={() => decide(status)}
+                onClick={() => {
+                  if (resource === "accounts") setConfirmStatus(status);
+                  else decide(status);
+                }}
               >
                 {label}
               </button>
             ))}
           </div>
+          {confirmStatus && (
+            <div className="beta-alert" role="group" aria-label="Confirm account decision">
+              <p>{confirmStatus === "SUSPENDED"
+                ? "Suspend " + record.display_name + "? This ends access and may cancel or end active sessions."
+                : "Restore account access for " + record.display_name + "?"}</p>
+              <button type="button" className="beta-primary" disabled={busy || !reason.trim()} onClick={() => {
+                setConfirmStatus(null);
+                decide(confirmStatus);
+              }}>{confirmStatus === "SUSPENDED" ? "Confirm suspension" : "Confirm reinstatement"}</button>
+              <button type="button" className="beta-text" onClick={() => setConfirmStatus(null)}>Cancel</button>
+            </div>
+          )}
         </>
       )}
       {resource === "refunds" && record.status === "APPROVED" && (
@@ -1710,6 +1657,18 @@ function AnalyticsSummary({ data }) {
   return (
     <div className="beta-card">
       <h2>Recorded experience outcomes</h2>
+      {data.wallet && <>
+        <h3>Simulated wallet sessions</h3>
+        <p className="beta-small">Bookings created in this UTC window with a wallet call. Figures include later activity on these bookings. A connected call recorded shared time.</p>
+        <dl className="beta-metrics">
+          <div><dt>Wallet calls</dt><dd>{data.wallet.calls}</dd></div>
+          <div><dt>Connected</dt><dd>{data.wallet.connected}</dd></div>
+          <div><dt>Shared minutes</dt><dd>{(data.wallet.usageMs / 60000).toFixed(1)}</dd></div>
+          <div><dt>Guarantees claimed</dt><dd>{data.wallet.guarantees}</dd></div>
+        </dl>
+        <h3>Other activity and provider bookings</h3>
+        <p className="beta-small">Booking totals and provider revenue below exclude wallet calls. Matching and visitor measures cover separate activity.</p>
+      </>}
       <p className="beta-small">{data.definitions?.cohort}</p>
       <dl className="beta-metrics">
         <div>

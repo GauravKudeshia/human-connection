@@ -42,6 +42,8 @@ async function handle(request: Request) {
       {
         configured,
         authenticated: !!user,
+        ...(user && "staffExpiresAt" in user && typeof user.staffExpiresAt === "number"
+          ? { staffSession: { expiresAt: user.staffExpiresAt, serverNow: Date.now() } } : {}),
         user: user ? { subject:user.subject, displayName:user.displayName, stepUp:user.stepUp } : null,
         needsAcceptance: !!(user && "needsAcceptance" in user && user.needsAcceptance),
         publicConfig: {
