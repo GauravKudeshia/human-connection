@@ -1,6 +1,6 @@
 # Stay a Sec · Private US beta
 
-See [conversation starters and paired play](CONVERSATION-BETA.md) for the latest release, including migrations 22 and 23 and the Daily configuration check.
+See [participant and operations checks](BETA-VALIDATION.md) for the current verification procedure and release boundaries. [Conversation starters and paired play](CONVERSATION-BETA.md) describes migrations 22 and 23 and the Daily configuration check.
 
 This release is for an invitation-only staging cohort. The public Pages demo stays separate. A beta tester can exercise booking, scheduling, host applications, media review, simulated calls and the simulated wallet. A real host conversation, live charges and payouts remain unavailable.
 
@@ -22,7 +22,7 @@ This release is for an invitation-only staging cohort. The public Pages demo sta
 
 ## Verification and limits
 
-On Node 24, `npm test` passed 349 tests. Lint, type checks, production compilation, Pages build and npm audit passed. The build reported static route classification limitations. Local `npm run test:worker` used disposable D1 and R2, 21 migrations and a synthetic issuer. WebKit decoded a synthetic MP4. The test exercised staff MFA, enrollment, country enforcement, media authorization, unpaid approval, certification, language matching, revocation and scheduled cleanup. Tests use no real customer accounts or rooms.
+For the earlier 21-migration build on Node 24, `npm test` passed 349 tests. Lint, type checks, production compilation, Pages build and npm audit passed. The build reported static route classification limitations. Local `npm run test:worker` used disposable D1 and R2, 21 migrations and a synthetic issuer. WebKit decoded a synthetic MP4. The test exercised staff MFA, enrollment, country enforcement, media authorization, unpaid approval, certification, language matching, revocation and scheduled cleanup. Tests use no real customer accounts or rooms.
 
 Run `npm run test:browser` with Chromium, Firefox and WebKit. The mobile entry tests cover both attestations, invite creation, cancellation and confirmed revocation. Run `node scripts/check-deployment.mjs <origin> <release> --auth-start` from a US connection after release. It checks the exact release, anonymous denials, invitation settings, guest exclusion and provider redirect.
 

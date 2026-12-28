@@ -63,7 +63,9 @@ export function createBetaApi(fetcher = fetch, onUnauthorized = () => {}) {
       return result;
     },
     async read(resource, id, filters = {}) {
-      const query = new URLSearchParams({ resource, ...filters });
+      const query = new URLSearchParams({ resource });
+      for (const [key, value] of Object.entries(filters))
+        if (key !== "resource" && value != null) query.set(key, String(value));
       if (id) query.set("id", id);
       return (await request("/api/marketplace?" + query)).data;
     },

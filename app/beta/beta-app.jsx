@@ -362,15 +362,13 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
       {operations ? <div className="beta-service-note">
         {me.walletSimulation ? "Private beta · Simulated wallet and calls" : "Staging · Test payments only · Live calls disabled"}
         {session.staffSession && <span>Staff session ends {new Date(session.staffSession.expiresAt).toLocaleTimeString()}</span>}
-      </div> : !welcome && <>
-      <p className="beta-notice">
-        {me?.walletSimulation || session?.publicConfig?.walletSimulation ? "Staging simulator · Simulated wallet and calls" : "Staging workspace · Test payments only · Live host service is disabled"}
-      </p>
-      <div className="beta-service-note">
-        Controlled beta workspace · Live service availability depends on
-        approved hosts and configured providers.
-      </div>
-      </>}
+      </div> : !welcome && (
+        <div className="beta-service-note">
+          {me?.walletSimulation || session?.publicConfig?.walletSimulation
+            ? "Private beta · Simulated wallet and calls · No real charges"
+            : "Test workspace · Live calls and payments are disabled"}
+        </div>
+      )}
       <main id="beta-main" tabIndex={-1} ref={main}>
         {error && (
           <div className="beta-alert" role="alert">
@@ -643,7 +641,9 @@ export default function BetaApp({ request = fetch, workspace = "customer" } = {}
         <a href="https://gauravkudeshia.github.io/human-connection/policies/privacy.html">Privacy draft</a>
         <a href="https://gauravkudeshia.github.io/human-connection/policies/refunds.html">Refund draft</a>
         <span>
-          Private calls use participant access. Recording is off by default.
+          {me?.walletSimulation || session?.publicConfig?.walletSimulation
+            ? "This preview uses no camera or microphone for conversations."
+            : "Private calls use participant access. Recording is off by default."}
         </span>
       </footer>
       <ClosureReceipt request={request} />
@@ -673,6 +673,7 @@ export function CustomerChoice({
     null,
     revision,
   );
+  const [languageRetry, setLanguageRetry] = useState(0);
   const {
     data: languages,
     error: languageError,
@@ -681,7 +682,7 @@ export function CustomerChoice({
     api,
     "languages",
     null,
-    revision,
+    revision + ":" + languageRetry,
     {
       ...(preferences.experience ? { experience: preferences.experience } : {}),
       format: preferences.format,
@@ -691,7 +692,7 @@ export function CustomerChoice({
     12000,
   );
   const [consent, setConsent] = useState(false);
-  const [showDiscovery, setShowDiscovery] = useState(false);
+  const [showDiscovery, setShowDiscovery] = useState(null);
   const [hosts, setHosts] = useState(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -728,7 +729,7 @@ export function CustomerChoice({
   const eligible = me.eligible === true || eligibility?.eligible === true;
   const canBrowse =
     eligible &&
-    Boolean(selectedLanguage) &&
+    !languageError && Boolean(selectedLanguage) &&
     !searching &&
     !suggesting &&
     !busy;
@@ -745,7 +746,7 @@ export function CustomerChoice({
     choicesRef.current?.focus();
   }, [preferences.experience]);
   function resetSearch() {
-    setShowDiscovery(false);
+    setShowDiscovery(null);
     clearHostResults();
   }
   function clearHostResults() {
@@ -841,9 +842,11 @@ export function CustomerChoice({
   }
   function openDiscovery() {
     if (!canBrowse) return;
-    setShowDiscovery(true);
+    const period = canMatchLanguage ? "now" : "later";
+    setShowDiscovery(period);
     trackChoice("browse_hosts_opened", experience.id);
-    void findHosts();
+    if (period === "now") void findHosts();
+    else clearHostResults();
   }
   function searchDiscovery(choice, query, period) {
     if (choice.language !== preferences.language)
@@ -974,13 +977,11 @@ export function CustomerChoice({
                 className="beta-style-choice beta-style-surprise"
                 type="button"
                 aria-pressed={Boolean(suggestion)}
-                aria-label="Surprise Me"
-                aria-describedby="beta-style-surprise-note"
                 disabled={suggesting}
                 onClick={() => suggestStyle(experience.id)}
               >
                 <strong>Surprise Me</strong>
-                <span id="beta-style-surprise-note">
+                <span>
                   Suggest a style from your past completed sessions and feedback.
                 </span>
               </button>
@@ -1052,6 +1053,10 @@ export function CustomerChoice({
           <div id="beta-language-status" className="beta-small" role="status">
             {languageStatus}
           </div>
+          {languageError && (
+            <button type="button" className="beta-secondary"
+              onClick={() => setLanguageRetry(n => n + 1)}>Retry language check</button>
+          )}
           {noLanguageSupply && (
             <button
               type="button"
@@ -1122,16 +1127,18 @@ export function CustomerChoice({
           )}
           <button
             className="beta-primary"
-            disabled={preferredHost ? !canBrowse : !canRequest}
-            onClick={preferredHost ? openDiscovery : () => reserve()}
+            disabled={!canBrowse}
+            onClick={preferredHost || !canMatchLanguage ? openDiscovery : () => reserve()}
           >
-            {preferredHost
+            {selectedLanguage && !canMatchLanguage && !languageError
+              ? "Check future times"
+              : preferredHost
               ? searching
                 ? "Checking availability…"
                 : "Check saved host availability"
               : "Match me now"}
           </button>
-          {!preferredHost && (
+          {!preferredHost && (!selectedLanguage || canMatchLanguage) && (
             <button
               className="beta-secondary"
               disabled={!canBrowse}
@@ -1174,6 +1181,8 @@ export function CustomerChoice({
       )}
       {showDiscovery && (
         <BetaHostDiscovery
+          key={showDiscovery}
+          initialPeriod={showDiscovery}
           api={api}
           run={run}
           busy={busy}

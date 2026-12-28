@@ -51,7 +51,7 @@ function SimulatedRatings({ host }) {
   );
 }
 
-function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequest, schedule, walletSimulation }) {
+function HostProfile({ host, preferences, immediate, expired, canRequest, onClose, onRequest, schedule, walletSimulation }) {
   const dialogRef = useRef(null);
   const bookingRef = useRef(null);
   const [bookingStatus, setBookingStatus] = useState(null);
@@ -93,6 +93,7 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
         <div className="beta-host-profile-about">
           <HostPortrait host={host} />
           <h2 id="beta-host-profile-name">{host.display_name}</h2>
+          {host.betaReviewed && <p className="beta-small">Reviewed for the unpaid private beta</p>}
           {host.identityVerified && <p className="beta-small">Identity verified · Experience reviewed</p>}
           <button
             type="button"
@@ -116,7 +117,7 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
             </div>
             <div><dt>Formats</dt><dd>{storedList(host.formats).map(human).join(" · ")}</dd></div>
           </dl>
-          {host.statistics && (
+          {!walletSimulation && host.statistics && (
             <>
               <h3>Ratings &amp; reviews</h3>
               <p className="beta-small">
@@ -146,7 +147,8 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
           {immediate && (
             <>
               <p className="beta-small">{walletSimulation ? "Confirm the rate after your host accepts. Charges only reflect connected time." : "Availability is checked again when you request. The host confirms before test checkout."}</p>
-              <button type="button" className="beta-primary" disabled={!canRequest} onClick={() => onRequest(host.user_id)}>
+              {expired && <p role="status">Close this profile and check availability again before requesting.</p>}
+              <button type="button" className="beta-primary" disabled={!canRequest || expired} onClick={() => onRequest(host.user_id)}>
                 Request {host.display_name} now
               </button>
             </>
@@ -163,7 +165,7 @@ function HostProfile({ host, preferences, immediate, canRequest, onClose, onRequ
   );
 }
 
-function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave, walletSimulation }) {
+function ResultCard({ host, duration, expired, disabled, busy, onView, onReserve, onSave, walletSimulation }) {
   const interests = storedList(host.interests);
   const styles = storedList(host.styles).map(styleName);
   const formats = storedList(host.formats).map(human).join(" · ");
@@ -171,7 +173,7 @@ function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave,
     <article className="beta-card beta-host-result">
       <HostPortrait host={host} />
       <h3>{host.display_name}</h3>
-      <p className="beta-small">Available now{host.identityVerified ? " · Identity verified" : ""}</p>
+      <p className="beta-small">{expired ? "Check availability again" : "Available at last check"}{host.betaReviewed ? " · Beta reviewed" : host.identityVerified ? " · Identity verified" : ""}</p>
       {host.repeatGuest && <p className="beta-small">You’ve met before</p>}
       <p className="beta-host-result-summary beta-wrap">{host.biography}</p>
       {(interests.length > 0 || styles.length > 0) && (
@@ -181,7 +183,7 @@ function ResultCard({ host, duration, disabled, busy, onView, onReserve, onSave,
         {readHostLanguages(host.languages).map(({ tag }) => languageName(tag)).join(" · ")}
         {formats && " · " + formats}
       </p>
-      {host.statistics && <ReviewScores statistics={host.statistics} />}
+      {!walletSimulation && host.statistics && <ReviewScores statistics={host.statistics} />}
       {walletSimulation && <SimulatedRatings host={host} />}
       {walletSimulation ? (
         <p><strong>{money(host.rateCents ?? 29)}</strong> per minute · {human(host.pricingTier || "STARTER")} · Simulated</p>
@@ -248,9 +250,25 @@ function DiscoveryFilters({ draft, setDraft, onApply, currentMax, walletSimulati
 
 export default function BetaHostDiscovery({
   api, run, busy, revision, hosts, searching, error, preferences, languages,
-  preferredHost, canRequest, onSearch, onTrack, onReserve, walletSimulation,
+  preferredHost, canRequest, onSearch, onTrack, onReserve, walletSimulation, initialPeriod = "now",
 }) {
-  const [period, setPeriod] = useState("now");
+  const [period, setPeriod] = useState(initialPeriod);
+  const [expired, setExpired] = useState(null);
+  const stale = Boolean(hosts?.length && expired === hosts);
+  useEffect(() => {
+    if (!hosts?.length) return;
+    const until = Date.now() + 30000;
+    const invalidate = () => setExpired(hosts);
+    function checkAge() {
+      if (!document.hidden && Date.now() >= until) invalidate();
+    }
+    const timer = setTimeout(invalidate, 30000);
+    document.addEventListener("visibilitychange", checkAge);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkAge);
+    };
+  }, [hosts]);
   const [typedQuery, setTypedQuery] = useState("");
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState(null);
@@ -423,8 +441,11 @@ export default function BetaHostDiscovery({
             </div>
           )}
           <p role="status" className="beta-small">
-            {searching ? "Checking host availability…" : shownHosts && `${shownHosts.length} available ${shownHosts.length === 1 ? "host" : "hosts"}`}
+            {searching ? "Checking host availability…" : stale ? "These results are over 30 seconds old. Refresh before requesting a host." : shownHosts && `${shownHosts.length} available ${shownHosts.length === 1 ? "host" : "hosts"}`}
           </p>
+          {!searching && shownHosts?.length > 0 && (
+            <button className="beta-secondary" type="button" onClick={retrySearch}>Refresh availability</button>
+          )}
           {!searching && shownHosts?.length === 0 && (
             <div className="beta-card">
               <h3>No available hosts fit these choices</h3>
@@ -441,7 +462,8 @@ export default function BetaHostDiscovery({
                 duration={preferences.duration}
                 walletSimulation={walletSimulation}
                 busy={busy}
-                disabled={!canRequest}
+                expired={stale}
+                disabled={!canRequest || stale}
                 onView={(host) => showProfile(host, true)}
                 onReserve={onReserve}
                 onSave={(hostId) => run("favourite", { hostId, saved: true }, "Host saved.")}
@@ -454,6 +476,7 @@ export default function BetaHostDiscovery({
         <HostProfile
           host={profile.host}
           immediate={profile.immediate}
+          expired={stale}
           preferences={preferences}
           canRequest={canRequest}
           onClose={() => setProfile(null)}

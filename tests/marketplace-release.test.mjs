@@ -62,7 +62,7 @@ test("release diagnostics expose missing secret names, never supplied secret val
   assert.equal(result.failures.filter(f => f.code === "MISSING_SECRET").length, 2);
   assert(!JSON.stringify(result).includes("do-not-print-this"));
 });
-function smokeFixture({ deployedRelease = release, publicStaff = false, wrongRedirect = false } = {}) {
+function smokeFixture({ deployedRelease = release, publicStaff = false, wrongRedirect = false, staleStaff = false } = {}) {
   return async (input, options) => {
     const request = new Request(input, options), url = new URL(input);
     const health = healthResponse(request, { MARKETPLACE_RELEASE: deployedRelease });
@@ -80,7 +80,7 @@ function smokeFixture({ deployedRelease = release, publicStaff = false, wrongRed
       } });
     if (url.pathname === "/api/marketplace/auth/session") return Response.json({ configured: true, authenticated: false, user: null, publicConfig: { walletSimulation: true, inviteOnly: true, guestInvitationsEnabled:false, betaPolicy:"private-us-adult-v1" } }, { headers: { "cache-control": "no-store" } });
     if (url.pathname === "/api/marketplace/auth/login") return new Response(null, { status: 302, headers: {
-      location: "https://identity.example.com/authorize?" + new URLSearchParams({ response_type: "code", code_challenge_method: "S256", redirect_uri: url.origin + "/api/marketplace/auth/callback", state: "private-state", nonce: "private-nonce" }),
+      location: "https://identity.example.com/authorize?" + new URLSearchParams({ response_type: "code", code_challenge_method: "S256", ...(url.searchParams.get("workspace")==="staff" && !staleStaff ? {prompt:"login",max_age:"0"} : {}), redirect_uri: url.origin + "/api/marketplace/auth/callback", state: "private-state", nonce: "private-nonce" }),
       "set-cookie": "hc_beta_oauth=private-cookie; HttpOnly; Secure; SameSite=Lax",
     } });
     return Response.json({ privateRecord: "must-never-appear-in-report" }, { status: publicStaff ? 200 : 401, headers: { "cache-control": "no-store" } });
@@ -90,7 +90,9 @@ test("deployment smoke checks actual status, release, redirect and anonymous bou
   const result = await checkDeployment({ origin: "https://app.example.com", release, authStart: true, fetcher: smokeFixture() });
   assert.equal(result.passed, true);
   assert.equal(result.productionReady, false);
-  assert.equal(result.checks.length, 12);
+  assert.equal(result.checks.length, 19);
+  const stale = await checkDeployment({origin:"https://app.example.com",release,authStart:true,fetcher:smokeFixture({staleStaff:true})});
+  assert.deepEqual(stale.checks.filter(c => !c.passed).map(c=>c.name),["staff sign-in start"]);
   assert(!JSON.stringify(result).includes("private-"));
   assert(!JSON.stringify(result).includes("must-never-appear"));
 });

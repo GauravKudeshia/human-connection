@@ -6,6 +6,8 @@ import { createMarketplace } from "../lib/marketplace/store.mjs";
 import { createOperations } from "../lib/marketplace/operations.mjs";
 import { acceptBeta, betaBoundary, invitations, isolatedBeta, membership, reserveInvitation, version } from "../lib/marketplace/beta-access.mjs";
 import { createSafetyEmail, safetyEmailConfigured } from "../lib/marketplace/safety-email.mjs";
+import { safetyDeliveryCheck } from "../lib/marketplace/readiness.mjs";
+import { runMarketplaceMaintenance } from "../lib/marketplace/maintenance.mjs";
 
 const now = 1800000000000, week = 7 * 86400000;
 const config = {
@@ -146,4 +148,33 @@ test("safety-only email dispatch excludes other users, non-safety and resolved c
   settings.MARKETPLACE_ALERT_EMAIL.send=async()=>({});
   add.run("new","urgent_case_backlog","pending",now);
   assert.equal((await ops.dispatch()).failed,1);
+});
+
+test("persistent safety delivery failure remains visible after retry exhaustion and clears on resolution", async t => {
+  const f = await admitted(t);
+  let time = now, attempts = 0;
+  const clock = () => time;
+  const check = async () => (await safetyDeliveryCheck(f.db, clock))[0];
+  const settings = { ...config, HC_MARKETPLACE_ENABLED:"true", MARKETPLACE_DB:f.db,
+    NOTIFICATION_MODE:"safety-email", MARKETPLACE_ALERT_FROM:"alerts@example.test",
+    MARKETPLACE_ALERT_EMAIL:{send:async () => { attempts++; throw Error("private fixture"); }} };
+  const logs = [];
+  const run = () => runMarketplaceMaintenance(settings,{clock,logger:log=>logs.push(log)});
+  assert.equal(await check(),"IDLE");
+  f.db.sqlite.prepare("INSERT INTO mp_operator_alerts VALUES('a','urgent_case_backlog','private-case',?,NULL)").run(now);
+  assert.equal(await check(),"PENDING");
+  time += 300000;
+  assert.equal(await check(),"OVERDUE");
+  for (let i=1;i<=5;i++) {
+    await assert.rejects(run,/notification_delivery/);
+    assert.equal(await check(), i === 5 ? "FAILED" : "RETRYING");
+    time += 61000;
+  }
+  await run();
+  assert.equal(attempts,5);
+  assert.equal(await check(),"FAILED");
+  assert.doesNotMatch(JSON.stringify(logs),/private|@/);
+  assert.equal(f.db.sqlite.prepare("SELECT count(*) AS n FROM mp_operator_alerts").get().n,1);
+  f.db.sqlite.exec("UPDATE mp_operator_alerts SET resolved_at=1");
+  assert.equal(await check(),"IDLE");
 });

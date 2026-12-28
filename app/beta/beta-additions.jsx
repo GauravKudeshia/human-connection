@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import React, { useRef, useState } from "react";
-import { useResource } from "./beta-panels";
+import { useResource } from "./beta-resource";
 import { human, money } from "./beta-api.mjs";
 
 export function VisitConsent({ request = fetch, onChange }) {
@@ -141,7 +141,39 @@ export function HostQuality({ api, revision }) {
     </section>
   );
 }
-export function ProfilePhotoUpload({ api, revision, request = fetch }) {
+export function MediaConsent({ kind, items, busy, run, onWithdraw }) {
+  const [confirming, setConfirming] = useState(null);
+  const last = items?.[0];
+  const label = kind === "photo" ? "photos" : "introductions";
+  if (!last || ["WITHDRAWN", "UPLOADING"].includes(last.status)) return null;
+  return (
+    <div className="beta-media-consent">
+      {confirming !== last.id ? (
+        <button type="button" className="beta-text" disabled={busy}
+          onClick={() => setConfirming(last.id)}>Withdraw all {label}</button>
+      ) : (
+        <div role="group" aria-label={"Withdraw all " + label}>
+          <p>This hides all your {label} from profiles and stops pending reviews.
+            Private files remain in storage. To publish again, submit a new upload for review.</p>
+          <div className="beta-actions">
+            <button type="button" className="beta-secondary" disabled={busy}
+              onClick={() => setConfirming(null)}>Cancel</button>
+            <button type="button" className="beta-primary" disabled={busy}
+              onClick={async () => {
+                const result = await run("withdraw-media", { kind, latestId: last.id, confirm: true },
+                  "Your " + label + " have been withdrawn.");
+                if (result?.withdrawn) {
+                  setConfirming(null);
+                  onWithdraw();
+                }
+              }}>Confirm withdrawal</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+export function ProfilePhotoUpload({ api, revision, request = fetch, run, working }) {
   const [refresh, setRefresh] = useState(0);
   const { data: photos, error: photoError } = useResource(api, "my-photos", null, `${revision}:${refresh}`);
   const [alt, setAlt] = useState(""),
@@ -182,6 +214,10 @@ export function ProfilePhotoUpload({ api, revision, request = fetch }) {
         body,
       });
       const result = await response.json();
+      if (result.result?.status === "WITHDRAWN") {
+        pending.current = null;
+        throw Error("This upload was withdrawn. Select a new photo to publish again.");
+      }
       if (result.error?.code === "UPLOAD_FAILED" || result.result?.status === "FAILED") {
         pending.current = null;
         throw Error("The photo could not be stored. Try the upload again.");
@@ -211,6 +247,8 @@ export function ProfilePhotoUpload({ api, revision, request = fetch }) {
       </p>
       {photoError && <p role="alert">Couldn’t load your photos. <button type="button" onClick={() => setRefresh((value) => value + 1)}>Retry</button></p>}
       {photos?.[0] && <p>Latest photo · {human(photos[0].status)}</p>}
+      <MediaConsent kind="photo" items={photos} busy={busy || working} run={run}
+        onWithdraw={() => { setNotice(""); setError(""); }} />
       <form onSubmit={upload}>
         <label>
           Photo

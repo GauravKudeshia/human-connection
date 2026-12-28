@@ -15,6 +15,7 @@ import HostIntroduction from "./beta-host-introduction";
 import {
   HostQuality,
   ProfilePhotoUpload,
+  MediaConsent,
   TransferWorkspace,
   PhotoReview,
   PrivacyReview,
@@ -144,6 +145,10 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
         }),
       });
       const body = await response.json();
+      if (body.result?.status === "WITHDRAWN") {
+        introSubmission.current = null;
+        throw Error("This upload was withdrawn. Select a new clip to publish again.");
+      }
       if (body.error?.code === "UPLOAD_FAILED" || body.result?.status === "FAILED") {
         introSubmission.current = null;
         throw new Error("The introduction could not be stored. Try the upload again.");
@@ -307,7 +312,7 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
           ready={!applicationLoading && !draftLoading && !error && !draftError}
         />
       )}
-      {application && <ProfilePhotoUpload api={api} revision={revision} />}
+      {application && <ProfilePhotoUpload api={api} revision={revision} run={run} working={busy} />}
       {application && (
         <section className="beta-card">
           <h2>Your introduction</h2>
@@ -320,6 +325,8 @@ export function HostWorkspace({ api, run, busy, revision, me, onSelect }) {
               Introduction · {human(intros[0].status)}
             </p>
           )}
+          <MediaConsent kind="intro" items={intros} busy={busy || uploading} run={run}
+            onWithdraw={() => { setUploadNotice(""); setUploadError(""); }} />
           {introReadError && (
             <p className="beta-alert" role="alert">
               Could not refresh introduction status. {introReadError}
@@ -1193,7 +1200,7 @@ function AlertRecord({ record, sections, select }) {
 }
 function ServiceHealth({ data }) {
   const [attentionOnly, setAttentionOnly] = useState(false);
-  const routine = ["PAIRED", "CURRENT", "STAGING", "CONFIGURED", "RUNNING"];
+  const routine = ["PAIRED", "CURRENT", "STAGING", "CONFIGURED", "RUNNING", "IDLE", "ACCEPTED", "REVIEWED"];
   const issues = data.checks.filter(check => !routine.includes(check.status));
   return (
     <section aria-label="Service health checks">

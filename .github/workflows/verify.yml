@@ -36,3 +36,6 @@ jobs:
       - run: npm run test:browser
         env:
           BROWSER_CHANNEL: chrome
+      - run: npm run test:worker
+        env:
+          BROWSER_CHANNEL: chrome

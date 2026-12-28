@@ -74,7 +74,7 @@ export function ScheduledChooser({ api, run, busy, revision, preferences, hostId
               )}
               <button
                 className="beta-primary"
-                disabled={busy}
+                disabled={busy || Boolean(error)}
                 aria-label={`Schedule ${slot.hostName} for ${dateInZone(slot.startsAt)}`}
                 onClick={() => run(
                   "schedule-reserve",

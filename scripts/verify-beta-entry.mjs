@@ -6,6 +6,7 @@ import {join} from "node:path";
 import {marketplaceFixture} from "../tests/marketplace-fixture.mjs";
 import {createVisitorHttp} from "../lib/marketplace/visitor-http.mjs";
 import {assertAccessibility} from "./browser-accessibility.mjs";
+import { verifyParticipants } from "./verify-participant-journeys.mjs";
 import { verifyConversation } from "./verify-conversation.mjs";
 
 const project = process.cwd();
@@ -69,6 +70,7 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = "http://127.0.0.1:" + server.address().port;
 const browser = await launchBrowser();
 try {
+  await verifyParticipants(browser,origin,css,bundle.text);
   await verifyConversation(browser,origin,css,bundle.text);
   for (const scenario of ["sample", "no-supply", "beta-invitations", "staff-expiry", "beta-acceptance", "session-503", "profile-503", "profile-401", "profile-malformed", "visit-forget-reload"]) {
     const context = await browser.newContext({viewport: {width: 390, height: 844}});
@@ -163,7 +165,15 @@ try {
         }
         return route.fulfill({status: 404, body: "Missing fixture route"});
       });
+      // Reload a settled workspace. The consent control renders before the two
+      // initial reads finish, and a navigation can abort intercepted WebKit fetches.
+      const settled = privacy ? ["eligibility", "languages"].map(resource =>
+        page.waitForEvent("requestfinished", request =>
+          new URL(request.url()).searchParams.get("resource") === resource)) : [];
       await page.goto(origin + (expiring?"/beta?staff":"/beta"), {waitUntil: "load"});
+      for (const request of await Promise.all(settled)) {
+        assert.equal((await request.response()).status(), 200);
+      }
       if (scenario === "sample") {
         const sample=page.getByRole("region",{name:"Conversation sample"});
         await sample.waitFor({state:"visible"});
