@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sqliteD1 } from "./marketplace-db.mjs";
+import { mediaResponse, recoverUploads } from "../lib/marketplace/media-storage.mjs";
 import { createMarketplace } from "../lib/marketplace/store.mjs";
 import { createOperationsConsole } from "../lib/marketplace/console.mjs";
 import {
@@ -274,6 +275,83 @@ test("upload validates size, content signature, consent and replay payload befor
   );
   assert.equal(f.objects.size, 1);
 });
+test("only authorized clips support bounded playback, suffixes and seeking", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const { introId } = await f.service.uploadIntro(f.host, f.media, "seek");
+  let gets = 0;
+  f.bucket.get = async (key, { range } = {}) => {
+    gets++;
+    const bytes = f.objects.get(key);
+    return { size: bytes.length, body: range ? bytes.slice(range.offset, range.offset + range.length) : bytes };
+  };
+  const media = (actor, range) => f.service.media(actor, introId, false, { range });
+  await assert.rejects(() => media(f.stranger, "bytes=0-1"), { status: 403 });
+  await assert.rejects(() => media(f.stranger, "bytes=50-"), { status: 403 });
+  assert.equal((await f.service.media(f.host, introId, false, { metadata: true })).transcript, f.media.transcript);
+  for (const range of ["bytes=-0","bytes=12-","bytes=9-4"]) {
+    const res = mediaResponse(await media(f.reviewer, range));
+    assert.equal(res.status, 416);
+    assert.equal(res.headers.get("content-range"), "bytes */12");
+  }
+  assert.equal(gets, 0);
+  for (const [range, start, end] of [["bytes=0-1",0,1],["bytes=7-",7,11],["bytes=-2",10,11],["bytes=1-99",1,11]]) {
+    const res = mediaResponse(await media(f.reviewer, range), { "Cache-Control": "private, no-store" });
+    assert.equal(res.status, 206);
+    assert.equal(res.headers.get("accept-ranges"), "bytes");
+    assert.equal(res.headers.get("content-range"), "bytes " + start + "-" + end + "/12");
+    assert.equal(res.headers.get("content-length"), String(end-start+1));
+    assert.equal(res.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), f.media.bytes.slice(start,end+1));
+  }
+  assert.equal(mediaResponse(await media(f.host, "bytes=1-3,7-9")).status, 200);
+});
+
+test("a lost D1 acknowledgement cannot remove an introduction committed to review", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const prepare = f.db.prepare;
+  f.db.prepare = query => {
+    if (!query.includes("UPDATE mp_intro_media SET status='PENDING'")) return prepare(query);
+    return { bind: (...args) => ({ run: async () => {
+      await prepare(query).bind(...args).run();
+      throw Error("lost confirmation");
+    } }) };
+  };
+  const result = await f.service.uploadIntro(f.host, f.media, "ambiguous");
+  assert.equal(result.status, "PENDING");
+  await recoverUploads(f.db, f.bucket, start + 3600000);
+  assert.equal(f.objects.size, 1);
+  assert.equal((await f.service.media(f.host, result.introId)).byteLength, 12);
+});
+
+test("interrupted uploads recover after 30 minutes, retry deletes and respect holds and legacy keys", async t => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const db = f.db.sqlite;
+  for (let i=0; i<3; i++) await f.service.uploadIntro(f.host, f.media, "recover-" + i);
+  db.exec("UPDATE mp_intro_media SET status='UPLOADING'");
+  db.exec("UPDATE mp_intro_media SET object_key='legacy' WHERE request_key='recover-0'");
+  const sweep = (now, bucket=f.bucket) => recoverUploads(f.db, bucket, start + now);
+  const count = () => db.prepare("SELECT COUNT(*) n FROM mp_intro_media WHERE status='UPLOADING'").get().n;
+  await sweep(29*60000);
+  assert.equal(count(), 3);
+  db.prepare("INSERT INTO mp_privacy_deletions(id,user_id,request_key,receipt_hash,status,requested_at,next_attempt_at) VALUES('d',?,'key','hash','WAITING',?,?)")
+    .run(f.host.id, start, start);
+  db.prepare("INSERT INTO mp_privacy_holds (id,request_id,user_id,scope,reason,status,created_by,created_at,request_key) VALUES('h','d',?,'ALL','Test','ACTIVE',?,?,'hold')")
+    .run(f.host.id, f.reviewer.id, start);
+  await sweep(31*60000);
+  assert.equal(count(), 3);
+  db.exec("UPDATE mp_privacy_holds SET status='RELEASED'");
+  await assert.rejects(() => sweep(32*60000, { delete: async () => { throw Error("storage outage"); } }), /another attempt/);
+  assert.equal(count(), 1);
+  assert.equal(f.objects.size, 3);
+  await sweep(33*60000);
+  assert.equal(f.objects.size, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM mp_intro_media WHERE object_key LIKE 'erased/%'").get().n, 2);
+  await sweep(34*60000, { delete: () => assert.fail("already cleaned") });
+});
+
 test("upload failure keeps a failed private record and removes the object", async (t) => {
   const f = await fixture();
   t.after(() => f.db.close());

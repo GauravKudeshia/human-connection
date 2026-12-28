@@ -11,10 +11,10 @@ import { marketplaceFixture } from "./marketplace-fixture.mjs";
 const origin = "https://test.human-connection.invalid";
 const guestTerms = { adult: true, us: true, accepted: true };
 
-async function setup(t) {
+async function setup(t, { walletSimulation = false } = {}) {
   let now = 1800000000000;
   const clock = () => now;
-  const f = await marketplaceFixture({ clock });
+  const f = await marketplaceFixture({ clock, walletSimulation });
   t.after(() => f.db.close());
   const host = f.hosts[0];
   const safety = await f.user("guest-safety-fixture", ["safety"], true);
@@ -28,6 +28,7 @@ async function setup(t) {
     HC_MARKETPLACE_ENABLED: "true",
     MARKETPLACE_MODE: "staging",
     MARKETPLACE_GUEST_INVITATIONS_ENABLED: "true",
+    MARKETPLACE_WALLET_SIMULATION: String(walletSimulation),
     MARKETPLACE_SESSION_SECRET: Buffer.alloc(32, 50).toString("base64"),
   };
   const actorById = new Map([f.customer, host, f.other, f.admin, safety, unverifiedSafety].map((actor) => [actor.id, actor]));
@@ -93,6 +94,80 @@ async function bindGuest(response) {
   assert.ok(cookie.startsWith("__Host-hc-stage-guest-" + data.scope + "="));
   return { scope: data.scope, cookie: cookie.split(";")[0] };
 }
+
+test("a simulated wallet guest needs both approvals, shares the original meter, and has no provider payment", async (t) => {
+  const s = await setup(t, { walletSimulation: true });
+  const { customer, db } = s.f, { host, booking } = s;
+  assert.equal((await s.command(customer, "wallet-fund", { cents: 1000 })).status, 200);
+  assert.equal((await s.command(host, "accept")).status, 200);
+  const checked = async (actor, action, payload) => {
+    const response = await s.command(actor, action, payload);
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    return body.result;
+  };
+  assert.equal((await checked(customer, "wallet-start")).status, "READY");
+  assert.equal((await s.command(customer, "guest-invite-request")).status, 409);
+  await checked(customer, "wallet-presence", { connected: true });
+  assert.equal((await s.command(customer, "guest-invite-request")).status, 409);
+  assert.equal((await checked(host, "wallet-presence", { connected: true })).status, "RUNNING");
+
+  await checked(customer, "guest-invite-request");
+  assert.equal((await s.command(customer, "guest-invite-issue")).status, 409);
+  await checked(host, "guest-invite-host-approve");
+  const { invitationToken: token } = await checked(customer, "guest-invite-issue");
+  assert.equal((await s.command(customer, "guest-invite-admit")).status, 409);
+  const binding = await bindGuest(await s.guest({ action: "wait", token, terms: guestTerms }));
+  assert.equal((await s.command(host, "guest-invite-admit")).status, 403);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_guest_presence").get().n, 0);
+
+  s.advance(5_000);
+  const meter = () => db.sqlite.prepare("SELECT * FROM mp_wallet_calls WHERE booking_id=?").get(booking.id);
+  await checked(customer, "wallet-presence", { connected: true });
+  const beforeAdmission = { ...meter() };
+  assert.equal((await checked(customer, "guest-invite-admit")).status, "GUEST_ADMITTED");
+  assert.deepEqual({ ...meter() }, beforeAdmission);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_guest_presence").get().n, 1);
+  assert.equal((await (await s.guest(null, binding)).json()).data.status, "GUEST_ADMITTED");
+
+  s.advance(5_000);
+  await checked(host, "wallet-presence", { connected: true });
+  const beforeDeparture = { ...meter() };
+  await checked(customer, "guest-invite-remove");
+  assert.deepEqual({ ...meter() }, beforeDeparture);
+  assert.equal((await s.guest(null, binding)).status, 404);
+  const presence = db.sqlite.prepare("SELECT * FROM mp_wallet_guest_presence WHERE booking_id=?").get(booking.id);
+  assert.equal(presence.left_at - presence.admitted_at, 5_000);
+  assert.equal(meter().customer_id, customer.id);
+  assert.equal(meter().usage_ms, 10_000);
+  assert.equal(meter().charge_cents, 5);
+  assert.deepEqual({ ...db.sqlite.prepare(
+    "SELECT COUNT(DISTINCT customer_id) payers,SUM(amount_cents) charges FROM mp_wallet_ledger WHERE kind='USAGE'",
+  ).get() }, { payers: 1, charges: 5 });
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM mp_wallet_calls").get().n, 1);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM mp_payments").get().n, 0);
+  assert.equal(db.sqlite.prepare("SELECT COUNT(*) n FROM mp_video_rooms").get().n, 0);
+});
+
+test("a wallet guest loses active access at the reconnect deadline and the payer's finalization records departure", async (t) => {
+  const s = await setup(t, { walletSimulation: true });
+  const { customer, db } = s.f, { host, booking } = s;
+  for (const [actor, action, payload] of [
+    [customer, "wallet-fund", { cents: 500 }], [host, "accept"], [customer, "wallet-start"],
+    [customer, "wallet-presence", { connected: true }], [host, "wallet-presence", { connected: true }],
+  ]) assert.equal((await s.command(actor, action, payload)).status, 200);
+  const { invitationToken: token } = await s.issue();
+  const binding = await bindGuest(await s.guest({ action: "wait", token, terms: guestTerms }));
+  assert.equal((await s.command(customer, "guest-invite-admit")).status, 200);
+  s.advance(61_000);
+  assert.equal((await (await s.guest(null, binding)).json()).data.status, "SESSION_ENDED");
+  assert.equal((await s.command(customer, "wallet-end")).status, 200);
+  const presence = db.sqlite.prepare("SELECT left_at FROM mp_wallet_guest_presence WHERE booking_id=?").get(booking.id);
+  assert.equal(presence.left_at, s.f.clock());
+  assert.equal(db.sqlite.prepare("SELECT status FROM mp_demo_guest_invitations WHERE booking_id=?").get(booking.id).status,
+    "SESSION_ENDED");
+  assert.equal((await s.guest(null, binding)).status, 404);
+});
 
 test("staging guest waiting and admission require both related accounts and leave media and payments unchanged", async (t) => {
   const s = await setup(t);

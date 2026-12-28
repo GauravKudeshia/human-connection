@@ -21,7 +21,7 @@ import {
   stylesFor,
 } from "../lib/catalog.mjs";
 import { recommendStyle } from "../lib/style-recommendation.mjs";
-import { browserDemo } from "../lib/presentation.mjs";
+import { browserDemo, reviewPageHref } from "../lib/presentation.mjs";
 import { isTerminal, hasPendingReviews } from "../lib/demo-policy.mjs";
 import { hostAvailable, rankMatches } from "../lib/matching.mjs";
 import {
@@ -73,6 +73,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
   const lock = useRef(false),
     offset = useRef(0),
     requestVersion = useRef(0),
+    previousView = useRef(view),
     main = useRef(null);
   const adopt = useCallback((data) => {
     setS(data);
@@ -131,6 +132,8 @@ export default function ConnectionApp({ request = fetch } = {}) {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
     main.current?.focus();
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [view]);
@@ -314,16 +317,12 @@ export default function ConnectionApp({ request = fetch } = {}) {
         <button
           className="brand"
           onClick={() => navigate("discover")}
-          aria-label="Human Connection home"
+          aria-label="Stay a Sec home"
         >
           <span className="brand-mark">
             <Mark />
           </span>
-          <span>
-            human
-            <br />
-            connection<span className="brand-dot">.</span>
-          </span>
+          <span>stay a sec<span className="brand-dot">.</span></span>
         </button>
         <nav className="desktop-nav" aria-label="Main navigation">
           <button
@@ -643,10 +642,22 @@ export default function ConnectionApp({ request = fetch } = {}) {
           </>
         )}
         <footer className="page-footer">
-          <span>Human connection, on your terms.</span>
+          <span>Stay a Sec, on your terms.</span>
           <span>
-            Adults 18+ · Platonic entertainment · No routine recording
+            Platonic entertainment · You can leave a conversation at any time
           </span>
+          <span>
+            A product of InsightBridge Ventures LLC ·{" "}
+            <a href="mailto:admin@insightbridge.app">admin@insightbridge.app</a> ·{" "}
+            <a href="tel:+12342829936">234-282-9936</a>
+          </span>
+          <nav className="footer-policies" aria-label="Policy previews">
+            <a href={reviewPageHref("pricing.html")}>Pricing preview</a>
+            <a href={reviewPageHref("policies/terms.html")}>Terms draft</a>
+            <a href={reviewPageHref("policies/privacy.html")}>Privacy draft</a>
+            <a href={reviewPageHref("policies/refunds.html")}>Refund draft</a>
+            <a href={reviewPageHref("policies/")}>All policy drafts</a>
+          </nav>
           <button onClick={() => setModal({ type: "help" })}>
             Help & safety <ArrowUpRight size={15} />
           </button>
@@ -721,6 +732,7 @@ export default function ConnectionApp({ request = fetch } = {}) {
             setModal={setModal}
             s={s}
             busy={busy}
+            now={now}
             act={act}
             onFavorite={onFavorite}
             isAvailable={isAvailable}

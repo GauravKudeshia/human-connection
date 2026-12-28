@@ -1,5 +1,28 @@
 # QA and test evidence
 
+## December 22, 2026 — hosted staging verification
+
+The [deployment report](STAGING-RELEASE-2026-12-22.md) records the active release, D1 schema comparison, 333 tests, 10 hosted release checks, 9 additional privacy and method checks, and browser evidence for customer and host sign-in. Both journeys reached the Auth0 form. Full account and provider acceptance remains open. Earlier access and packaging results below are historical.
+
+## December 15, 2026 — release and operations verification
+
+The [production preparation record](PRODUCTION-PREPARATION-2026-12-15.md) records **333 passing tests**, clean lint/types, both builds, zero reported dependency vulnerabilities, all 20 migrations in disposable local D1, ten compiled release smoke checks and a successful recorded scheduled run. Browser checks and automated axe checks passed for the documented demo, recovery, staff queue and service-health states. The staging packaging dry-run passed; target preflight deliberately fails until current encrypted-secret names can be verified. Cloudflare access renewal and hosted acceptance remain open; no new deployment is claimed.
+
+
+## December 14, 2026 — full prompt follow-up
+
+The [complete 14-section compliance audit](AUTONOMOUS-PROMPT-COMPLIANCE-2026-12-14.md) records **318 passing tests, zero failures/skips**, a fresh install, zero known dependency advisories, lint, types and both builds. Four new queue regressions cover actionable priority, all records beyond 100, invalid pages, role/MFA denial, safety scope, private-field exclusion and a constant **5-query** privacy page (previously 104 queries for 100 requests).
+
+`verify-staff-queues.mjs` passed five queues at 1440, 390 and 320 px using real React components, HTTP handlers and a disposable database with an explicit fictional actor. Next/Previous, tab reset, active holds, error-free rendering and absence of horizontal overflow passed. `verify-beta-entry.mjs` passed the four earlier recovery cases plus a reload/visit-erasure case using the actual visitor handler: no new opt-in, one forget request, stored record deleted and HttpOnly cookie cleared. Final application changes were followed by a passing suite, lint, type check and Worker build.
+
+These are local results. The deployed legacy sign-in URL still returned 404; no code was pushed/deployed. Prior HTTP, migration and complete demo evidence below is retained rather than relabeled as a new hosted run. Persistent follow-up evidence is in `../stay-a-sec-prompt-audit-2026-12-14/` relative to the repository root.
+
+## December 14, 2026 — first local verification pass
+
+The [current audit](APPLICATION-AUDIT-2026-12-14.md#verification-record) records a clean baseline of 303 passing tests and **314 passing tests** after the fixes, with no failures or skips. Fresh `npm ci`, a zero-advisory scan, lint, TypeScript, the Worker build, Pages build and a separate disposable HTTP lifecycle test passed. All 19 migrations applied to local D1; supported quick/foreign-key checks passed.
+
+Chrome completed the public-demo journey through reviews, tip, full seven-day simulated refund, host preview and operations preview at 1440, 390 and 320 px. Four workspace-entry recovery fixtures also passed, including the initial keyboard skip link. Reusable scripts are in `scripts/verify-public-demo.mjs` and `scripts/verify-beta-entry.mjs`. Built local staging redirects and account routes were tested over HTTP. Hosted Auth0, provider calls/payments, physical devices and a remote restore were not verified by this pass. No release was deployed. Older sections below describe earlier work.
+
 ## Guest recovery, safety and accessibility follow-up
 
 November 24, 2026. **266 tests passed** without failures or skips in the configured suite. ESLint, TypeScript and the Vinext build passed. The two additive migrations were tested against the prior thirteen-migration schema and through the full local SQLite suite.

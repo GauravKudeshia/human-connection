@@ -8,6 +8,7 @@ import {
 } from "../lib/engine.mjs";
 import { hosts } from "../lib/catalog.mjs";
 import { makeBrowserRequest } from "../pages/transport.mjs";
+import { demoGuaranteeDeadline, isDemoGuaranteeEligible } from "../lib/demo-policy.mjs";
 const start = 1700000000000;
 function runner() {
   let s = initialState();
@@ -228,7 +229,7 @@ test("demo booking requires age and terms and accepts location-free and legacy c
   assert.throws(() => r.run("hold", { hostId: "maya" }), /eligibility/);
   assert.throws(
     () => r.run("eligibility", { adult: false, terms: true }),
-    /Confirm you are 18/,
+    /meet the eligibility requirements/,
   );
   assert.throws(
     () => r.run("eligibility", { adult: true, terms: false }),
@@ -516,6 +517,78 @@ test("post-delivery refund preserves historical completion and reverses tip", ()
   assert.equal(r.s.bookings[0].tipRefunded, true);
   assert.equal(r.s.journals.length, 5);
   balance(r.s);
+});
+test("seven-calendar-day demo guarantee reverses the full session and tip without a reason", () => {
+  const r = runner();
+  const id = completed(r);
+  r.run("tip", { bookingId: id, cents: 500 }, start + 21_000);
+  const deadline = demoGuaranteeDeadline(r.s.bookings[0].endedAt);
+  assert.equal(new Date(deadline).toISOString().endsWith("23:59:59.999Z"), true);
+  r.run("refund-guarantee", { bookingId: id }, deadline);
+  assert.equal(r.s.refunds[0].status, "REFUNDED");
+  assert.equal(r.s.bookings[0].payment, "SIMULATED_REFUNDED");
+  assert.equal(r.s.bookings[0].tipRefunded, true);
+  balance(r.s);
+  const expired = runner();
+  const expiredId = completed(expired);
+  assert.throws(
+    () => expired.run("refund-guarantee", { bookingId: expiredId }, demoGuaranteeDeadline(expired.s.bookings[0].endedAt) + 1),
+    /seven-day demo refund window/,
+  );
+});
+test("early exits and failed service can claim the guarantee over their existing review", () => {
+  for (const outcome of ["PARTIAL_DELIVERY", "FAILED_SERVICE"]) {
+    const r = runner();
+    const id = live(r);
+    if (outcome === "PARTIAL_DELIVERY") r.run("leave", { bookingId: id }, start + 1000);
+    else r.run("operations", { setting: "providerHealthy", value: false }, start + 1000);
+    const originalReview = { ...r.s.refunds[0] };
+    assert.equal(r.s.bookings[0].status, outcome);
+    assert.equal(originalReview.status, "OPEN");
+    r.run("refund-guarantee", { bookingId: id }, start + 2000, "guarantee");
+    assert.equal(r.s.refunds.length, 1);
+    assert.equal(r.s.refunds[0].id, originalReview.id);
+    assert.equal(r.s.refunds[0].reason, originalReview.reason);
+    assert.equal(r.s.refunds[0].status, "REFUNDED");
+    assert.equal(r.s.bookings[0].status, outcome);
+    assert.equal(r.s.bookings[0].payment, "SIMULATED_REFUNDED");
+    const journalCount = r.s.journals.length;
+    r.run("refund-guarantee", { bookingId: id }, start + 3000, "guarantee");
+    assert.equal(r.s.journals.length, journalCount);
+    assert.throws(() => r.run("refund-guarantee", { bookingId: id }, start + 4000), /not eligible/);
+    balance(r.s);
+  }
+});
+test("a timely refund review preserves the guarantee when resolved after the deadline", () => {
+  const r = runner();
+  const id = completed(r);
+  r.run("tip", { bookingId: id, cents: 500 }, start + 21_000);
+  const deadline = demoGuaranteeDeadline(r.s.bookings[0].endedAt);
+  r.run("refund-request", { bookingId: id, reason: "A fictional dissatisfaction request" }, deadline);
+  r.run("refund-guarantee", { bookingId: id }, deadline + 86_400_000);
+  assert.equal(r.s.refunds.length, 1);
+  assert.equal(r.s.bookings[0].tipRefunded, true);
+  balance(r.s);
+  const late = runner();
+  const lateId = completed(late);
+  late.run("refund-request", { bookingId: lateId, reason: "A late review request" }, deadline + 1);
+  assert.throws(() => late.run("refund-guarantee", { bookingId: lateId }, deadline + 2), /not eligible/);
+});
+test("the guarantee uses calendar boundaries and rejects invalid or unended sessions", () => {
+  for (const [end, deadline] of [
+    ["2024-02-25T23:30:00Z", "2024-03-03T23:59:59.999Z"],
+    ["2026-12-29T01:00:00Z", "2027-01-05T23:59:59.999Z"],
+  ]) assert.equal(new Date(demoGuaranteeDeadline(Date.parse(end))).toISOString(), deadline);
+  for (const value of [undefined, null, NaN, Infinity, Number.MAX_VALUE, 8.64e15])
+    assert.equal(demoGuaranteeDeadline(value), null);
+  const b = { id: "ended", status: "COMPLETED", payment: "SIMULATED_SUCCEEDED", endedAt: start };
+  assert.equal(isDemoGuaranteeEligible(b, start - 1), false);
+  assert.equal(isDemoGuaranteeEligible(b, Infinity), false);
+  assert.equal(isDemoGuaranteeEligible({ ...b, status: "LIVE" }, start), false);
+  assert.equal(isDemoGuaranteeEligible({ ...b, payment: "UNPAID" }, start), false);
+  assert.equal(isDemoGuaranteeEligible(b, demoGuaranteeDeadline(start) + 1, {
+    bookingId: "another-booking", status: "OPEN", createdAt: start,
+  }), false);
 });
 test("summaries hide request keys and disable live payments", () => {
   const r = runner();

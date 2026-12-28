@@ -4,9 +4,10 @@ export async function marketplaceFixture({
   hostCount = 2,
   clock = () => 1800000000000,
   quoteFor,
+  walletSimulation = false,
 } = {}) {
   const db = sqliteD1(),
-    service = createMarketplace(db, { clock, quoteFor });
+    service = createMarketplace(db, { clock, quoteFor, walletSimulation });
   const user = async (subject, roles = [], stepUp = false) => {
     const actor = await service.provisionIdentity({
       subject,

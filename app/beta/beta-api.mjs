@@ -44,12 +44,17 @@ export function createBetaApi(fetcher = fetch, onUnauthorized = () => {}) {
       );
       error.code = body.error?.code;
       error.status = response.status;
+      if (typeof body.requestId === "string" && /^[\da-f-]{36}$/i.test(body.requestId))
+        error.requestId = body.requestId;
       throw error;
     }
     return body;
   }
   return {
     session: () => request("/api/marketplace/auth/session"),
+    accept: payload => request("/api/marketplace/auth/accept", {
+      method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload),
+    }),
     async logout() {
       generation++;
       const result = await request("/api/marketplace/auth/logout", {
@@ -58,7 +63,9 @@ export function createBetaApi(fetcher = fetch, onUnauthorized = () => {}) {
       return result;
     },
     async read(resource, id, filters = {}) {
-      const query = new URLSearchParams({ resource, ...filters });
+      const query = new URLSearchParams({ resource });
+      for (const [key, value] of Object.entries(filters))
+        if (key !== "resource" && value != null) query.set(key, String(value));
       if (id) query.set("id", id);
       return (await request("/api/marketplace?" + query)).data;
     },
@@ -89,6 +96,12 @@ export const money = (cents) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     (cents || 0) / 100,
   );
+export function usdCents(value) {
+  const match = typeof value === "string" && value.trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
 export const human = (value) =>
   String(value || "")
     .toLowerCase()

@@ -516,7 +516,11 @@ export default function SessionFlow({
           </button>
           <button
             className="secondary"
-            onClick={() => setModal({ type: "receipt", booking: b })}
+            onClick={(event) => {
+              // WebKit doesn't focus buttons on pointer clicks. Give the dialog a return target.
+              event.currentTarget.focus({ preventScroll: true });
+              setModal({ type: "receipt", booking: b });
+            }}
           >
             <Receipt size={17} />
             Receipt & refunds
@@ -650,7 +654,9 @@ export default function SessionFlow({
                 Demo policy 1.3: cancel before joining for a full reversal.
                 After checkout, you have three minutes to join. If that window
                 expires, the host is released and the demo payment is fully
-                reversed. Early exits and service failures go to review.
+                reversed. After any charged session ends, you can use the seven-day
+                demo satisfaction refund from its receipt, including after an
+                early exit or service failure.
               </p>
               <button
                 className="primary full"

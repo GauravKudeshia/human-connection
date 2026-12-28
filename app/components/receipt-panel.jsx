@@ -3,15 +3,19 @@ import React from "react";
 import { Receipt, Flag } from "lucide-react";
 import { hosts, money } from "../../lib/catalog.mjs";
 import { receiptFor } from "../../lib/receipts.mjs";
-import { isTerminal } from "../../lib/demo-policy.mjs";
+import { isTerminal, demoGuaranteeDeadline, isDemoGuaranteeEligible } from "../../lib/demo-policy.mjs";
 import { Mark, expName, human, date } from "./shared";
-export default function ReceiptPanel({ b, s, setModal, act }) {
+export default function ReceiptPanel({ b, s, now, busy, setModal, act }) {
   const r = receiptFor(b);
+  const guaranteeDeadline = demoGuaranteeDeadline(b.endedAt);
+  const refund = s.refunds.find((item) => item.bookingId === b.id);
+  const receiptNow = now ?? s.serverNow;
+  const guaranteeAvailable = isDemoGuaranteeEligible(b, receiptNow, refund);
   return (
     <div className="modal-content">
       <div className="receipt-brand">
         <Mark />
-        <strong>human connection.</strong>
+        <strong>stay a sec.</strong>
         <span>DEMO RECEIPT</span>
       </div>
       <h3>
@@ -44,7 +48,24 @@ export default function ReceiptPanel({ b, s, setModal, act }) {
       </dl>
       {b.customerMessage && <p className="notice">{b.customerMessage}</p>}
       <p className="microcopy">Reference: {b.id}</p>
+      {isTerminal(b.status) && b.payment === "SIMULATED_SUCCEEDED" && guaranteeDeadline !== null && (
+        <p className="microcopy">Demo satisfaction window ends {new Date(guaranteeDeadline).toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })} UTC. The draft policy describes a seven-calendar-day refund for live charges after launch.</p>
+      )}
+      {guaranteeAvailable && receiptNow > guaranteeDeadline && (
+        <p className="notice">Your earlier request was recorded within the demo satisfaction window and is still eligible.</p>
+      )}
+      {guaranteeAvailable &&
+        (!refund || refund.status === "OPEN") && (
+          <button
+            className="secondary full"
+            disabled={busy}
+            onClick={() => act("refund-guarantee", { bookingId: b.id }, "Your simulated session charge and tip were reversed.")}
+          >
+            Try the seven-day demo refund
+          </button>
+        )}
       {isTerminal(b.status) &&
+        !guaranteeAvailable &&
         b.payment === "SIMULATED_SUCCEEDED" &&
         !s.refunds.some((r) => r.bookingId === b.id) && (
           <button
@@ -71,7 +92,7 @@ export default function ReceiptPanel({ b, s, setModal, act }) {
         .map((r) => (
           <div className="notice" key={r.id}>
             <Receipt size={18} />
-            Demo refund review: {human(r.status)}
+            Demo refund: {human(r.status)}
           </div>
         ))}
       {b.payment === "SIMULATED_REFUNDED" && (

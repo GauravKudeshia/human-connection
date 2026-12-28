@@ -2,13 +2,20 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { marketplaceMigrations } from "../db/marketplace-migrations.mjs";
 
-export function sqliteD1(filename = ":memory:") {
+export function sqliteD1(filename = ":memory:", { migrate = true } = {}) {
   const sqlite = new DatabaseSync(filename);
-  for (const migration of marketplaceMigrations)
+  for (const migration of migrate ? marketplaceMigrations : [])
     sqlite.exec(
       readFileSync(new URL("../db/" + migration, import.meta.url), "utf8"),
     );
+  // Match workerd D1, including trigger writes (node:sqlite run().changes excludes them).
+  const counter = sqlite.prepare("SELECT total_changes() AS n");
   function statement(sql, values = []) {
+    function execute() {
+      const before = counter.get().n;
+      sqlite.prepare(sql).run(...values);
+      return { success: true, meta: { changes: counter.get().n - before } };
+    }
     return {
       bind: (...next) => statement(sql, next),
       async first() {
@@ -17,14 +24,8 @@ export function sqliteD1(filename = ":memory:") {
       async all() {
         return { results: sqlite.prepare(sql).all(...values) };
       },
-      async run() {
-        const result = sqlite.prepare(sql).run(...values);
-        return { success: true, meta: { changes: Number(result.changes) } };
-      },
-      execute() {
-        const result = sqlite.prepare(sql).run(...values);
-        return { success: true, meta: { changes: Number(result.changes) } };
-      },
+      async run() { return execute(); },
+      execute,
     };
   }
   return {

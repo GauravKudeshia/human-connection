@@ -172,6 +172,17 @@ test("notification leases prevent duplicate sends from concurrent workers and re
   );
   assert.equal((await f.create(provider).dispatch()).processed, 0);
 });
+test("a leased notification does not starve later work in a small batch",async t=>{
+  const f=await fixture();
+  t.after(()=>f.db.close());
+  await f.notification("a");
+  await f.notification("b");
+  f.db.sqlite.prepare("INSERT INTO mp_delivery_leases VALUES('a','other',?)").run(start+1000);
+  const sent=[];
+  const ops=f.create({send:async msg=>sent.push(msg.idempotencyKey)});
+  assert.equal((await ops.dispatch({limit:1})).delivered,1);
+  assert.deepEqual(sent,["b"]);
+});
 test("failed notifications use bounded backoff, stop after five tries, and create an operator alert", async (t) => {
   const f = await fixture();
   t.after(() => f.db.close());

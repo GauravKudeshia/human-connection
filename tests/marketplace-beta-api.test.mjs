@@ -2,6 +2,31 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBetaApi } from "../app/beta/beta-api.mjs";
 
+test("optional booking choices are omitted from query strings and zero is preserved", async () => {
+  const api = createBetaApi(async url => {
+    const params = new URL(url, "https://fixture.test").searchParams;
+    assert.deepEqual(Object.fromEntries(params), {resource:"schedule-slots",language:"en",page:"0"});
+    return Response.json({data:{slots:[]}});
+  });
+  await api.read("schedule-slots",null,{language:"en",style:null,hostId:undefined,page:0});
+});
+
+test("a failed session lookup can be retried without clearing the account", async () => {
+  let calls = 0;
+  let cleared = 0;
+  const session = { configured: true, authenticated: true };
+  const api = createBetaApi(async (url) => {
+    assert.equal(url, "/api/marketplace/auth/session");
+    if (++calls === 1) throw new Error("Connection interrupted");
+    return Response.json(session);
+  }, () => cleared++);
+
+  await assert.rejects(() => api.session(), /Connection interrupted/);
+  assert.equal(cleared, 0);
+  assert.deepEqual(await api.session(), session);
+  assert.equal(calls, 2);
+});
+
 test("account suspension clears cached customer data while ordinary permission denials preserve sign-in", async () => {
   let cleared = 0;
   const api = createBetaApi(

@@ -12,7 +12,7 @@ export default function HostStudio({ s, now, act, busy, setModal }) {
     <>
       <PageHeading
         eyebrow="FICTIONAL ROLE PREVIEW"
-        title="Good company starts with you."
+        title="Share stories, games, and conversation."
       >
         Try a host’s requests, availability and earnings in this demo workspace.
       </PageHeading>
